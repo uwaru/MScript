@@ -2,13 +2,12 @@
 """
 Trojan.py - Trojan 协议部署模块
 继承 MihomoBase 基类,实现 Trojan 协议的具体部署
-支持 TLS 和 Reality 两种模式
+支持 TLS / Reality / TLS 伪装(ShadowTLS v3、JLS、Restls) 三种模式,
+可选 WebSocket / gRPC 传输、ECH 和 sing-mux 多路复用
 """
 
 import sh
 import sys
-import subprocess
-import yaml
 from BaseClass import MihomoBase
 
 
@@ -18,109 +17,25 @@ class TrojanInstaller(MihomoBase):
     def __init__(self):
         super().__init__()
         self.protocol_name = "Trojan"
-
-    def generate_reality_keypair(self):
-        """生成 Reality 密钥对"""
-        print("\n🔑 生成 Reality 密钥对...")
-        try:
-            result = subprocess.run(
-                ["mihomo", "generate", "reality-keypair"],
-                capture_output=True,
-                text=True,
-                timeout=10
-            )
-
-            if result.returncode != 0:
-                raise Exception("密钥对生成失败")
-
-            output = result.stdout.strip()
-            lines = output.split('\n')
-
-            private_key = None
-            public_key = None
-
-            for line in lines:
-                if line.startswith("PrivateKey:"):
-                    private_key = line.split(":", 1)[1].strip()
-                elif line.startswith("PublicKey:"):
-                    public_key = line.split(":", 1)[1].strip()
-
-            if not private_key or not public_key:
-                raise Exception("无法解析密钥对")
-
-            print(f"✅ PrivateKey: {private_key}")
-            print(f"✅ PublicKey: {public_key}")
-
-            return private_key, public_key
-
-        except Exception as e:
-            print(f"❌ 密钥对生成失败: {e}")
-            sys.exit(1)
-
-    def generate_short_id(self):
-        """生成 16 位 ShortID (只包含 0-9 和 a-f)"""
-        import random
-        chars = '0123456789abcdef'
-        short_id = ''.join(random.choice(chars) for _ in range(16))
-        return short_id
+        self.listener_name = "trojan-in-1"
 
     def get_deployment_config(self):
         """获取 Trojan 部署配置"""
         print("\n" + "=" * 42)
         print("⚙️ Trojan 部署配置")
-        print("=" * 42 + "\n")
+        print("=" * 42)
 
-        # 选择模式
-        print("📡 传输模式:")
-        print("  1. TLS 模式 (需要域名和证书)")
-        print("  2. Reality 模式 (无需证书,更隐蔽)")
+        security = self.get_security_config(('tls', 'reality', 'camouflage'))
 
-        while True:
-            mode_choice = input("\n请选择模式 (1/2): ").strip()
-            if mode_choice in ['1', '2']:
-                break
-            print("❌ 无效选项,请重新输入")
-
-        use_reality = (mode_choice == '2')
-
-        # 共同配置项
-        domain = None
-        email = None
-        use_self_signed = False
-        fake_domain = None
-        private_key = None
-        public_key = None
-        short_id = None
-
-        if use_reality:
-            print("\n🎭 Reality 模式配置")
-            print("=" * 42)
-
-            # Reality 模式下获取伪装域名
-            fake_domain = input("\n请输入伪装域名(留空则使用 www.microsoft.com): ").strip()
-            if not fake_domain:
-                fake_domain = "www.microsoft.com"
-                print(f"✅ 使用默认伪装域名: {fake_domain}")
-
-            # 生成 Reality 密钥对
-            private_key, public_key = self.generate_reality_keypair()
-
-            # 生成 ShortID
-            short_id = self.generate_short_id()
-            print(f"✅ ShortID: {short_id}")
-
+        # 传输层: Trojan listener 支持 WebSocket / gRPC; Reality 不支持 WebSocket, TLS 伪装只能走 TCP
+        if security['mode'] == 'tls':
+            transport = self.get_transport_config(('tcp', 'ws', 'grpc'))
+        elif security['mode'] == 'reality':
+            transport = self.get_transport_config(('tcp', 'grpc'))
         else:
-            print("\n🔒 TLS 模式配置")
-            print("=" * 42)
+            transport = {'type': 'tcp'}
 
-            # 获取域名
-            domain = self.get_domain_input()
-
-            # 选择证书类型
-            use_self_signed = self.get_cert_type_choice()
-
-            # 获取邮箱(仅在使用正式证书时)
-            email = None if use_self_signed else self.get_email_input()
+        mux = self.get_mux_config()
 
         # 获取端口
         print("\n📌 端口配置:")
@@ -130,50 +45,30 @@ class TrojanInstaller(MihomoBase):
         print("\n🔐 密码配置:")
         password = self.get_password_or_uuid_input(use_uuid=False, prompt_type="密码")
 
-        # 确认配置
-        print(f"\n📋 配置信息确认:")
-        print(f"  模式: {'Reality' if use_reality else 'TLS'}")
-
-        if use_reality:
-            print(f"  伪装域名: {fake_domain}")
-            print(f"  PrivateKey: {private_key}")
-            print(f"  PublicKey: {public_key}")
-            print(f"  ShortID: {short_id}")
-        else:
-            print(f"  域名: {domain}")
-            if not use_self_signed:
-                print(f"  邮箱: {email}")
-            print(f"  证书: {'自签证书' if use_self_signed else 'acme.sh 正式证书'}")
-
-        print(f"  端口: {port}")
-        print(f"  密码: {password}\n")
-
-        confirm = input("确认无误?(y/n): ").strip().lower()
-        if confirm not in ['y', 'yes']:
-            print("❌ 已取消")
+        summary = self.security_summary(security)
+        summary.update({
+            "传输层": self.transport_summary(transport),
+            "多路复用": self.mux_summary(mux),
+            "端口": port,
+            "密码": password,
+        })
+        if not self.confirm_config(summary):
             sys.exit(1)
 
         return {
-            'use_reality': use_reality,
-            'domain': domain,
-            'email': email,
+            'security': security,
+            'transport': transport,
+            'mux': mux,
             'port': port,
             'password': password,
-            'use_self_signed': use_self_signed,
-            'fake_domain': fake_domain,
-            'private_key': private_key,
-            'public_key': public_key,
-            'short_id': short_id
         }
 
     def generate_config(self, config):
         """生成 Trojan 配置"""
         print("⚙️ 生成 Trojan 配置...")
 
-        self.cert_dir.mkdir(parents=True, exist_ok=True)
-
         listener = {
-            'name': 'trojan-in-1',
+            'name': self.listener_name,
             'type': 'trojan',
             'port': config['port'],
             'listen': '0.0.0.0',
@@ -182,217 +77,77 @@ class TrojanInstaller(MihomoBase):
                     'username': 'user1',
                     'password': config['password']
                 }
-            ]
+            ],
         }
+        listener.update(self.transport_listener_fields(config['transport']))
+        listener.update(self.security_listener_fields(config['security']))
+        listener.update(self.mux_listener_fields(config['mux']))
 
-        if config['use_reality']:
-            # Reality 模式配置
-            listener['reality-config'] = {
-                'dest': f"{config['fake_domain']}:443",
-                'private-key': config['private_key'],
-                'short-id': [config['short_id']],
-                'server-names': [config['fake_domain']]
-            }
-        else:
-            # TLS 模式配置
-            listener['certificate'] = './server.crt'
-            listener['private-key'] = './server.key'
-
-        yaml_config = {'listeners': [listener]}
-
-        config_file = self.cert_dir / "config.yaml"
-        with open(config_file, 'w', encoding='utf-8') as f:
-            yaml.dump(yaml_config, f, default_flow_style=False, allow_unicode=True)
-
-        print("✅ 配置文件生成完成")
+        self.save_listener(listener)
 
     def print_final_info(self, config):
         """输出 Trojan 最终配置信息"""
         public_ip = self.get_public_ip()
+        sec = config['security']
+        transport = config['transport']
+        server = self.client_server(sec, public_ip)
+        mode_name = self.security_mode_name(sec)
+        name = f"Trojan|{mode_name}|{self.security_host(sec, public_ip)}"
 
         print("\n" + "=" * 46)
         print("✅ Trojan 部署完成!")
         print("=" * 46 + "\n")
 
-        mode_name = "Reality" if config['use_reality'] else "TLS"
+        self.warn_self_signed(sec)
 
-        if not config['use_reality'] and config['use_self_signed']:
-            print("\n⚠️ 警告: 使用自签证书需要:")
-            print("   - 客户端开启跳过证书验证 'skip-cert-verify: true'")
-            print("   - 或允许使用不安全的证书(AllowInsecure)")
-            input("\n按回车继续...")
+        proxy = {
+            'name': name,
+            'type': 'trojan',
+            'server': server,
+            'port': config['port'],
+            'password': config['password'],
+            'udp': True,
+        }
+        if transport['type'] != 'tcp':
+            proxy.update(self.transport_client_fields(transport, host=sec.get('domain')))
+        # Trojan 固定使用 TLS, 不需要 tls: true
+        proxy.update(self.security_client_fields(sec, sni_key='sni', tls_flag=False))
+        proxy.update(self.mux_client_fields(config['mux']))
 
-        print(f"📋 Trojan ({mode_name} 模式) 客户端配置:\n")
+        # 分享链接只支持 TLS / Reality
+        uris = None
+        if sec['mode'] in ('tls', 'reality'):
+            params = {'security': sec['mode'], 'sni': proxy['sni'], 'fp': 'chrome'}
+            if sec['mode'] == 'reality':
+                params['pbk'] = sec['public_key']
+                params['sid'] = sec['short_id']
+            params.update(self.transport_uri_params(transport, host=sec.get('domain')))
+            if sec['mode'] == 'tls':
+                params['insecure'] = '1' if sec['use_self_signed'] else '0'
+            uris = [self.build_uri('trojan', config['password'], server, config['port'], params, name)]
 
-        # YAML 格式
-        print("---[ YAML 格式 ]---")
-        if config['use_reality']:
-            server_display = public_ip
-            sni_display = config['fake_domain']
-            print(f"- name: Trojan|Reality|{config['fake_domain']}")
-            print(f"  server: {server_display}")
-            print(f"  type: trojan")
-            print(f"  port: {config['port']}")
-            print(f"  password: {config['password']}")
-            print(f"  udp: true")
-            print(f"  sni: {sni_display}")
-            print(f"  reality-opts:")
-            print(f"    public-key: {config['public_key']}")
-            print(f"    short-id: {config['short_id']}")
-            print(f"  client-fingerprint: chrome\n")
-        else:
-            server_display = config['domain']
-            skip_verify = "true" if config['use_self_signed'] else "false"
-            print(f"- name: Trojan|TLS|{config['domain']}")
-            print(f"  server: {server_display}")
-            print(f"  type: trojan")
-            print(f"  port: {config['port']}")
-            print(f"  password: {config['password']}")
-            print(f"  udp: true")
-            print(f"  sni: {config['domain']}")
-            print(f"  skip-cert-verify: {skip_verify}")
-            print(f"  client-fingerprint: chrome\n")
-
-        # Compact 格式
-        print("---[ Compact 格式 ]---")
-        if config['use_reality']:
-            compact = f'- {{name: "Trojan|Reality|{config["fake_domain"]}", type: trojan, server: {public_ip}, port: {config["port"]}, password: {config["password"]}, udp: true, sni: {config["fake_domain"]}, reality-opts: {{public-key: {config["public_key"]}, short-id: {config["short_id"]}}}, client-fingerprint: chrome}}'
-        else:
-            skip_verify = "true" if config['use_self_signed'] else "false"
-            compact = f'- {{name: "Trojan|TLS|{config["domain"]}", type: trojan, server: {config["domain"]}, port: {config["port"]}, password: {config["password"]}, udp: true, sni: {config["domain"]}, skip-cert-verify: {skip_verify}, client-fingerprint: chrome}}'
-        print(f"{compact}\n")
-
-        # URI 格式
-        print("---[ URI 格式 ]---")
-        if config['use_reality']:
-            uri = f"trojan://{config['password']}@{public_ip}:{config['port']}?security=reality&sni={config['fake_domain']}&fp=chrome&pbk={config['public_key']}&sid={config['short_id']}&type=tcp&headerType=none#Trojan|Reality|{config['fake_domain']}"
-        else:
-            uri = f"trojan://{config['password']}@{config['domain']}:{config['port']}?security=tls&sni={config['domain']}&fp=chrome&type=tcp&headerType=none#Trojan|TLS|{config['domain']}"
-        print(f"{uri}\n")
+        self.print_client_config(f"Trojan ({mode_name} 模式)", proxy, uris)
+        if sec.get('ech'):
+            print("ℹ️ ECH 配置(ech-opts)只包含在 YAML/Compact 格式中, 分享链接不包含\n")
 
         print("=" * 46)
         print("📌 重要信息:")
         print(f"  服务器 IP: {public_ip}")
-        print(f"  模式: {mode_name}")
-
-        if config['use_reality']:
-            print(f"  伪装域名: {config['fake_domain']}")
-            print(f"  PublicKey: {config['public_key']}")
-        else:
-            print(f"  域名: {config['domain']}")
-
+        for key, value in self.security_summary(sec).items():
+            print(f"  {key}: {value}")
+        print(f"  传输层: {self.transport_summary(transport)}")
         print(f"  端口: {config['port']}")
         print(f"  密码: {config['password']}\n")
 
-        if config['use_reality']:
-            print("🎭 Reality 配置:")
-            print(f"  PrivateKey (服务端): {config['private_key']}")
-            print(f"  PublicKey (客户端): {config['public_key']}")
-            print(f"  ShortID: {config['short_id']}")
-            print(f"  伪装域名: {config['fake_domain']}\n")
-        else:
-            print("🔒 证书信息:")
-            print(f"  证书位置: {self.cert_dir}/server.crt")
-            print(f"  私钥位置: {self.cert_dir}/server.key")
-            if config['use_self_signed']:
-                print(f"  类型: 自签证书 (有效期 365 天)")
-            else:
-                print(f"  自动续期: 已配置(acme.sh 会自动续期)\n")
-
-        print("🎯 防火墙设置:")
-        print(f"  请确保开放端口: {config['port']}\n")
-        print("  Ubuntu/Debian:")
-        print(f"    sudo ufw allow {config['port']}/tcp")
-        print(f"    sudo ufw allow {config['port']}/udp\n")
-        print("  CentOS/RHEL:")
-        print(f"    sudo firewall-cmd --permanent --add-port={config['port']}/tcp")
-        print(f"    sudo firewall-cmd --permanent --add-port={config['port']}/udp")
-        print(f"    sudo firewall-cmd --reload\n")
-
-        print("=" * 46 + "\n")
-
-        print("🔧 服务管理命令:")
-        print("  查看状态: systemctl status mihomo")
-        print("  重启服务: systemctl restart mihomo")
-        print("  查看日志: journalctl -u mihomo -f")
-        print("  停止服务: systemctl stop mihomo\n")
-
-        if not config['use_reality'] and not config['use_self_signed']:
-            print("🔄 证书续期:")
-            print(f"  查看证书: {self.acme_sh} --info -d {config['domain']} --ecc")
-            print(f"  手动续期: {self.acme_sh} --renew -d {config['domain']} --ecc --force\n")
-
-        print("=" * 46 + "\n")
-
-        print("📊 当前服务状态（Docker方式部署无法查看状态）:")
-        try:
-            sh.systemctl("status", "mihomo", "--no-pager", "-l", _fg=True)
-        except:
-            pass
+        self.print_cert_info(sec)
+        self.print_firewall(config['port'], ('tcp',))
+        self.print_finish(sec)
 
         print("\n✅ 安装完成!请将上面的配置信息添加到您的客户端中或直接使用URI格式分享链接。")
 
     def install(self):
         """Trojan 完整安装流程"""
-        try:
-            print("\n" + "=" * 46)
-            print("🚀 开始安装 Trojan")
-            print("=" * 46)
-
-            # 检查必要依赖
-            self.check_dependencies()
-
-            # 选择部署方式
-            deployment_method = self.get_deployment_method()
-
-            # 检测架构
-            bin_arch, level = self.detect_architecture()
-
-            # 只有直接部署才需要安装 Mihomo
-            if deployment_method == 'systemd':
-                self.install_mihomo(bin_arch, level)
-
-            # 获取部署配置
-            config = self.get_deployment_config()
-
-            # 根据模式执行不同操作
-            if config['use_reality']:
-                # Reality 模式不需要证书
-                print("\n✅ Reality 模式无需证书配置")
-            else:
-                # TLS 模式需要证书
-                if config['use_self_signed']:
-                    # 生成自签证书
-                    self.generate_self_signed_cert(config['domain'])
-                else:
-                    # 安装 acme.sh
-                    self.install_acme_sh(config['email'])
-                    # 申请证书
-                    self.request_certificate(config['domain'], config['email'])
-
-            # 生成配置
-            self.generate_config(config)
-
-            # 根据部署方式执行不同操作
-            if deployment_method == 'systemd':
-                # 创建 systemd 服务
-                self.create_systemd_service()
-            else:
-                # 创建并启动 Docker 容器
-                self.create_docker_compose_file(self.cert_dir, self.protocol_name, config['port'])
-                self.start_docker_service(self.cert_dir)
-
-            # 输出最终信息
-            self.print_final_info(config)
-
-        except KeyboardInterrupt:
-            print("\n\n❌ 用户取消操作")
-            sys.exit(1)
-        except Exception as e:
-            print(f"\n❌ 安装过程出错: {e}")
-            import traceback
-            traceback.print_exc()
-            sys.exit(1)
+        self.run_install()
 
 
 if __name__ == "__main__":

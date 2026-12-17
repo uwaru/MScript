@@ -2,12 +2,11 @@
 """
 Hysteria.py - Hysteria2 协议部署模块
 继承 MihomoBase 基类,实现 Hysteria2 协议的具体部署
+可选 Salamander 混淆、HTTP/3 伪装站(masquerade)、ECH 和 BBR 激进程度
 """
 
 import sh
 import sys
-import yaml
-from urllib.parse import quote
 from BaseClass import MihomoBase
 
 
@@ -17,26 +16,38 @@ class HysteriaInstaller(MihomoBase):
     def __init__(self):
         super().__init__()
         self.protocol_name = "Hysteria2"
+        self.listener_name = "hy2-in"
+
+    def get_masquerade(self):
+        """HTTP/3 伪装: 非 Hysteria2 客户端访问时返回的内容"""
+        kind = self.ask_choice("🎭 HTTP/3 伪装 (masquerade): 浏览器等普通客户端访问时看到的内容", [
+            ('none', '不伪装 (返回 404 Not Found)'),
+            ('proxy', '反向代理一个网站 (如 https://www.bing.com)'),
+            ('file', '本地静态文件目录 (如 /var/www)'),
+        ], default='none')
+
+        if kind == 'proxy':
+            while True:
+                url = input("请输入要反向代理的网址: ").strip()
+                if url.startswith(('http://', 'https://')):
+                    return url
+                print("❌ 网址需要以 http:// 或 https:// 开头")
+        if kind == 'file':
+            path = input("请输入静态文件目录 (留空使用 /var/www): ").strip() or "/var/www"
+            return f"file://{path}" if path.startswith('/') else path
+        return ""
 
     def get_deployment_config(self):
         """获取 Hysteria2 部署配置"""
         print("\n" + "=" * 42)
         print("⚙️ Hysteria2 部署配置")
-        print("=" * 42 + "\n")
+        print("=" * 42)
 
-        # 获取域名
-        domain = self.get_domain_input()
-
-        # 选择证书类型
-        use_self_signed = self.get_cert_type_choice()
-
-        # 获取邮箱(仅在使用正式证书时)
-        email = None if use_self_signed else self.get_email_input()
+        security = self.get_security_config(('tls',))
 
         # 获取端口
         print("\n📌 端口配置:")
-        port = self.get_port_input()
-        print(f"✅ 使用端口: {port}")
+        port = self.get_port_input(transport="udp")
 
         # 获取用户名
         print("\n👤 用户配置:")
@@ -46,347 +57,181 @@ class HysteriaInstaller(MihomoBase):
         print("\n🔑 密码配置:")
         password = self.get_password_or_uuid_input(use_uuid=False, prompt_type="密码")
 
-        # 带宽配置
+        # 带宽配置(服务器视角)
         print("\n🚀 带宽配置 (单位: Mbps):")
         print("  提示: 请根据您的 VPS 实际带宽设置")
         print("  常见配置: 100/200/500/1000")
+        up_mbps = self.ask_int("请输入服务器上行带宽", 1000, minimum=1)
+        down_mbps = self.ask_int("请输入服务器下行带宽", 1000, minimum=1)
+        print(f"✅ 上行带宽: {up_mbps} Mbps, 下行带宽: {down_mbps} Mbps")
 
-        # 上行带宽
-        up_input = input("\n请输入上行带宽 (留空默认 1000 Mbps): ").strip()
-        if up_input:
-            try:
-                up_mbps = int(up_input)
-                if up_mbps <= 0:
-                    print("❌ 带宽必须大于 0,使用默认值 1000")
-                    up_mbps = 1000
-            except ValueError:
-                print("❌ 无效的带宽值,使用默认值 1000")
-                up_mbps = 1000
-        else:
-            up_mbps = 1000
-
-        print(f"✅ 上行带宽: {up_mbps} Mbps")
-
-        # 下行带宽
-        down_input = input("请输入下行带宽 (留空默认 1000 Mbps): ").strip()
-        if down_input:
-            try:
-                down_mbps = int(down_input)
-                if down_mbps <= 0:
-                    print("❌ 带宽必须大于 0,使用默认值 1000")
-                    down_mbps = 1000
-            except ValueError:
-                print("❌ 无效的带宽值,使用默认值 1000")
-                down_mbps = 1000
-        else:
-            down_mbps = 1000
-
-        print(f"✅ 下行带宽: {down_mbps} Mbps")
+        ignore_client_bandwidth = self.ask_yes_no(
+            "\n是否忽略客户端设置的带宽、始终使用 BBR? (ignore-client-bandwidth)", default=False)
+        bbr_profile = self.get_bbr_profile()
 
         # QUIC 混淆配置
         print("\n🔒 QUIC 流量混淆:")
         print("  提示: 启用混淆可以增强抗封锁能力")
         print("  ⚠️  注意: 启用后将失去 HTTP/3 伪装能力")
 
-        enable_obfs = input("\n是否启用 QUIC 混淆? (y/n, 默认 n): ").strip().lower()
-
-        if enable_obfs in ['y', 'yes']:
+        if self.ask_yes_no("是否启用 QUIC 混淆?", default=False):
             obfs_type = "salamander"
-
-            # QUIC 混淆密码
             obfs_password = input("\n请输入 QUIC 混淆密码 (留空则自动生成): ").strip()
-
             if not obfs_password:
                 obfs_password = sh.uuidgen().strip()
                 print(f"✅ 生成随机混淆密码: {obfs_password}")
             else:
                 print(f"✅ 使用自定义混淆密码")
+            masquerade = ""
         else:
             obfs_type = None
             obfs_password = None
             print("✅ 未启用 QUIC 混淆")
+            masquerade = self.get_masquerade()
 
-        # 确认配置
-        print(f"\n📋 配置信息确认:")
-        print(f"  域名: {domain}")
-        if not use_self_signed:
-            print(f"  邮箱: {email}")
-        print(f"  证书: {'自签证书' if use_self_signed else 'acme.sh 正式证书'}")
-        print(f"  端口: {port}")
-        print(f"  用户名: {username}")
-        print(f"  密码: {password}")
-        print(f"  上行带宽: {up_mbps} Mbps")
-        print(f"  下行带宽: {down_mbps} Mbps")
-        if obfs_type:
-            print(f"  QUIC 混淆: 已启用 ({obfs_type})")
-            print(f"  混淆密码: {obfs_password}")
-        else:
-            print(f"  QUIC 混淆: 未启用")
-        print()
-
-        confirm = input("确认无误?(y/n): ").strip().lower()
-        if confirm not in ['y', 'yes']:
-            print("❌ 已取消")
+        summary = self.security_summary(security)
+        summary.update({
+            "端口": port,
+            "用户名": username,
+            "密码": password,
+            "上行带宽": f"{up_mbps} Mbps",
+            "下行带宽": f"{down_mbps} Mbps",
+            "忽略客户端带宽": "是" if ignore_client_bandwidth else "否",
+            "BBR 激进程度": bbr_profile or "standard",
+            "QUIC 混淆": f"已启用 ({obfs_type}), 密码 {obfs_password}" if obfs_type else "未启用",
+            "HTTP/3 伪装": masquerade or "未启用 (返回 404)",
+        })
+        if not self.confirm_config(summary):
             sys.exit(1)
 
-        return domain, email, port, username, password, up_mbps, down_mbps, obfs_type, obfs_password, use_self_signed
+        return {
+            'security': security,
+            'port': port,
+            'username': username,
+            'password': password,
+            'up_mbps': up_mbps,
+            'down_mbps': down_mbps,
+            'ignore_client_bandwidth': ignore_client_bandwidth,
+            'bbr_profile': bbr_profile,
+            'obfs_type': obfs_type,
+            'obfs_password': obfs_password,
+            'masquerade': masquerade,
+        }
 
-    def generate_config(self, port, username, password, up_mbps, down_mbps, obfs_type, obfs_password):
+    def generate_config(self, config):
         """生成 Hysteria2 配置"""
         print("⚙️ 生成 Hysteria2 配置...")
 
         listener = {
-            'name': 'hy2-in',
+            'name': self.listener_name,
             'type': 'hysteria2',
-            'port': port,
+            'port': config['port'],
             'listen': '0.0.0.0',
             'users': {
-                username: password
+                config['username']: config['password']
             },
-            'up': up_mbps,
-            'down': down_mbps,
-            'ignore-client-bandwidth': False,
-            'masquerade': '',
+            'up': config['up_mbps'],
+            'down': config['down_mbps'],
+            'ignore-client-bandwidth': config['ignore_client_bandwidth'],
+            'masquerade': config['masquerade'],
             'alpn': ['h3'],
-            'certificate': './server.crt',
-            'private-key': './server.key'
+            **self.security_listener_fields(config['security'])
         }
+        if config['bbr_profile']:
+            listener['bbr-profile'] = config['bbr_profile']
 
         # 添加混淆配置
-        if obfs_type and obfs_password:
-            listener['obfs'] = obfs_type
-            listener['obfs-password'] = obfs_password
+        if config['obfs_type'] and config['obfs_password']:
+            listener['obfs'] = config['obfs_type']
+            listener['obfs-password'] = config['obfs_password']
 
-        config = {'listeners': [listener]}
+        self.save_listener(listener)
 
-        config_file = self.cert_dir / "config.yaml"
-        with open(config_file, 'w', encoding='utf-8') as f:
-            yaml.dump(config, f, default_flow_style=False, allow_unicode=True)
-
-        print("✅ 配置文件生成完成")
-
-    def print_final_info(self, domain, port, username, password, up_mbps, down_mbps, obfs_type, obfs_password,
-                         use_self_signed):
+    def print_final_info(self, config):
         """输出 Hysteria2 最终配置信息"""
         public_ip = self.get_public_ip()
+        sec = config['security']
+        domain = sec['domain']
+        name = f"{domain}|Hysteria2"
 
         print("\n" + "=" * 46)
         print("✅ Hysteria2 部署完成!")
         print("=" * 46 + "\n")
 
-        if use_self_signed:
-            print("\n⚠️ 警告: 使用自签证书需要:")
-            print("   - 客户端开启跳过证书验证 'skip-cert-verify: true'")
-            print("   - 或允许使用不安全的证书(AllowInsecure)")
-            input("\n按回车继续...")
+        self.warn_self_signed(sec)
 
-        print("📋 Hysteria2 客户端配置:\n")
+        proxy = {
+            'name': name,
+            'type': 'hysteria2',
+            'server': domain,
+            'port': config['port'],
+            'password': config['password'],
+            **self.security_client_fields(sec, sni_key='sni', tls_flag=False, fingerprint=False),
+            'alpn': ['h3'],
+        }
+        if config['obfs_type'] and config['obfs_password']:
+            proxy['obfs'] = config['obfs_type']
+            proxy['obfs-password'] = config['obfs_password']
+        # 客户端带宽是客户端视角: 客户端上行 = 服务器下行
+        proxy['up'] = config['down_mbps']
+        proxy['down'] = config['up_mbps']
+        proxy['udp'] = True
 
-        skip_verify = "true" if use_self_signed else "false"
+        params = {
+            'sni': domain,
+            'insecure': '1' if sec['use_self_signed'] else '0',
+        }
+        if config['obfs_type'] and config['obfs_password']:
+            params['obfs'] = config['obfs_type']
+            params['obfs-password'] = config['obfs_password']
+        uris = [self.build_uri('hysteria2', config['password'], domain, config['port'], params, name)]
 
-        print("---[ YAML 格式 ]---")
-        print(f"- name: {domain}|Hysteria2")
-        print(f"  server: {domain}")
-        print(f"  type: hysteria2")
-        print(f"  port: {port}")
-        print(f"  password: {password}")
-        print(f"  skip-cert-verify: {skip_verify}")
-        print(f"  sni: {domain}")
-        print(f"  alpn:")
-        print(f"    - h3")
-
-        if obfs_type and obfs_password:
-            print(f"  obfs: {obfs_type}")
-            print(f"  obfs-password: {obfs_password}")
-
-        print(f"  up: {up_mbps}")
-        print(f"  down: {down_mbps}")
-        print(f"  udp: true\n")
-
-        print("---[ Compact 格式 ]---")
-        compact_parts = [
-            f'name: "{domain}|Hysteria2"',
-            f'type: hysteria2',
-            f'server: {domain}',
-            f'port: {port}',
-            f'password: "{password}"',
-            f'skip-cert-verify: {skip_verify}',
-            f'sni: {domain}',
-            f'alpn: [h3]'
-        ]
-
-        if obfs_type and obfs_password:
-            compact_parts.extend([
-                f'obfs: {obfs_type}',
-                f'obfs-password: "{obfs_password}"'
-            ])
-
-        compact_parts.extend([
-            f'up: {up_mbps}',
-            f'down: {down_mbps}',
-            f'udp: true'
-        ])
-
-        compact = f"- {{{', '.join(compact_parts)}}}"
-        print(f"{compact}\n")
-
-        # URI 格式
-        print("---[ URI 格式 ]---")
-        encoded_password = quote(password, safe='')
-        insecure_flag = "1" if use_self_signed else "0"
-
-        uri_params = [
-            f"sni={domain}",
-            f"insecure={insecure_flag}"
-        ]
-
-        if obfs_type and obfs_password:
-            uri_params.extend([
-                f"obfs={obfs_type}",
-                f"obfs-password={quote(obfs_password, safe='')}"
-            ])
-
-        uri = f"hysteria2://{encoded_password}@{domain}:{port}?{'&'.join(uri_params)}#{quote(f'{domain}|Hysteria2', safe='')}"
-        print(f"{uri}\n")
+        self.print_client_config("Hysteria2", proxy, uris)
+        if sec.get('ech'):
+            print("ℹ️ ECH 配置(ech-opts)只包含在 YAML/Compact 格式中, 分享链接不包含\n")
 
         print("=" * 46)
         print("📌 重要信息:")
         print(f"  服务器 IP: {public_ip}")
         print(f"  域名: {domain}")
-        print(f"  端口: {port}")
-        print(f"  用户名: {username}")
-        print(f"  密码: {password}")
-        print(f"  上行带宽: {up_mbps} Mbps")
-        print(f"  下行带宽: {down_mbps} Mbps")
-
-        if obfs_type and obfs_password:
-            print(f"  QUIC 混淆: {obfs_type}")
-            print(f"  混淆密码: {obfs_password}")
+        print(f"  端口: {config['port']}")
+        print(f"  用户名: {config['username']}")
+        print(f"  密码: {config['password']}")
+        print(f"  上行带宽: {config['up_mbps']} Mbps")
+        print(f"  下行带宽: {config['down_mbps']} Mbps")
+        if config['obfs_type']:
+            print(f"  QUIC 混淆: {config['obfs_type']}")
+            print(f"  混淆密码: {config['obfs_password']}")
         else:
             print(f"  QUIC 混淆: 未启用")
+            print(f"  HTTP/3 伪装: {config['masquerade'] or '未启用'}")
         print()
 
-        print("🔒 证书信息:")
-        print(f"  证书位置: {self.cert_dir}/server.crt")
-        print(f"  私钥位置: {self.cert_dir}/server.key")
-        if use_self_signed:
-            print(f"  类型: 自签证书 (有效期 365 天)")
-        else:
-            print(f"  自动续期: 已配置(acme.sh 会自动续期)\n")
-
-        print("🎯 防火墙设置:")
-        print(f"  请确保开放端口: {port}/UDP (Hysteria2 主要使用 UDP)")
-        print(f"  建议同时开放 TCP 以支持握手\n")
-        print("  Ubuntu/Debian:")
-        print(f"    sudo ufw allow {port}/tcp")
-        print(f"    sudo ufw allow {port}/udp\n")
-        print("  CentOS/RHEL:")
-        print(f"    sudo firewall-cmd --permanent --add-port={port}/tcp")
-        print(f"    sudo firewall-cmd --permanent --add-port={port}/udp")
-        print(f"    sudo firewall-cmd --reload\n")
-
-        print("=" * 46 + "\n")
-
-        print("🔧 服务管理命令:")
-        print("  查看状态: systemctl status mihomo")
-        print("  重启服务: systemctl restart mihomo")
-        print("  查看日志: journalctl -u mihomo -f")
-        print("  停止服务: systemctl stop mihomo\n")
-
-        if not use_self_signed:
-            print("🔄 证书续期:")
-            print(f"  查看证书: {self.acme_sh} --info -d {domain} --ecc")
-            print(f"  手动续期: {self.acme_sh} --renew -d {domain} --ecc --force\n")
-
-        print("=" * 46 + "\n")
+        self.print_cert_info(sec)
+        # Hysteria2 主要使用 UDP, 同时开放 TCP 以防万一
+        self.print_firewall(config['port'])
+        self.print_finish(sec)
 
         print("💡 Hysteria2 协议特点:")
         print("  - 基于 QUIC 协议,专为不稳定网络优化")
         print("  - 自适应带宽控制,充分利用网络资源")
         print("  - 支持 BBR 拥塞控制算法")
         print("  - 原生 UDP 支持,适合游戏和流媒体")
-        if obfs_type:
+        if config['obfs_type']:
             print("  - QUIC 混淆已启用,增强抗封锁能力")
         print()
 
         print("⚙️ 带宽说明:")
-        print(f"  - 当前配置: 上行 {up_mbps} Mbps / 下行 {down_mbps} Mbps")
-        print("  - 客户端会参考这些值进行速度控制")
+        print(f"  - 服务器: 上行 {config['up_mbps']} Mbps / 下行 {config['down_mbps']} Mbps")
+        print("  - 客户端配置中的 up/down 是客户端视角(客户端上行 = 服务器下行)")
         print("  - 建议设置为实际带宽的 80-90%")
-        print("  - 可通过修改配置文件调整带宽设置\n")
-
-        if obfs_type and obfs_password:
-            print("🔐 混淆说明:")
-            print(f"  - 混淆类型: {obfs_type}")
-            print("  - 启用混淆后,流量特征更难被识别")
-            print("  - 注意: 混淆会使服务器失去 HTTP/3 伪装能力")
-            print("  - 客户端必须配置相同的混淆密码才能连接\n")
-
-        print("📊 当前服务状态（Docker方式部署无法查看状态）:")
-        try:
-            sh.systemctl("status", "mihomo", "--no-pager", "-l", _fg=True)
-        except:
-            pass
+        print("  - 可通过修改配置文件调整带宽设置")
 
         print("\n✅ 安装完成!请将上面的配置信息添加到您的客户端中或直接使用URI格式分享链接。")
 
     def install(self):
         """Hysteria2 完整安装流程"""
-        try:
-            print("\n" + "=" * 46)
-            print("🚀 开始安装 Hysteria2")
-            print("=" * 46)
-
-            # 检查必要依赖
-            self.check_dependencies()
-
-            # 选择部署方式
-            deployment_method = self.get_deployment_method()
-
-            # 检测架构
-            bin_arch, level = self.detect_architecture()
-
-            # 只有直接部署才需要安装 Mihomo
-            if deployment_method == 'systemd':
-                self.install_mihomo(bin_arch, level)
-
-            # 获取部署配置
-            domain, email, port, username, password, up_mbps, down_mbps, obfs_type, obfs_password, use_self_signed = self.get_deployment_config()
-
-            # 根据证书类型执行不同操作
-            if use_self_signed:
-                # 生成自签证书
-                self.generate_self_signed_cert(domain)
-            else:
-                # 安装 acme.sh
-                self.install_acme_sh(email)
-                # 申请证书
-                self.request_certificate(domain, email)
-
-            # 生成配置
-            self.generate_config(port, username, password, up_mbps, down_mbps, obfs_type, obfs_password)
-
-            # 根据部署方式执行不同操作
-            if deployment_method == 'systemd':
-                # 创建 systemd 服务
-                self.create_systemd_service()
-            else:
-                # 创建并启动 Docker 容器
-                self.create_docker_compose_file(self.cert_dir, self.protocol_name, port)
-                self.start_docker_service(self.cert_dir)
-
-            # 输出最终信息
-            self.print_final_info(domain, port, username, password, up_mbps, down_mbps, obfs_type, obfs_password,
-                                  use_self_signed)
-
-        except KeyboardInterrupt:
-            print("\n\n❌ 用户取消操作")
-            sys.exit(1)
-        except Exception as e:
-            print(f"\n❌ 安装过程出错: {e}")
-            import traceback
-            traceback.print_exc()
-            sys.exit(1)
+        self.run_install()
 
 
 if __name__ == "__main__":

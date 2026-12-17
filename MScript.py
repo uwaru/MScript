@@ -14,6 +14,11 @@ from Hysteria import HysteriaInstaller
 from Trojan import TrojanInstaller
 from VlessEncryption import VlessEncryptionInstaller
 from ShadowSocks import ShadowSocksInstaller
+from Vmess import VmessInstaller
+from Snell import SnellInstaller
+from Sudoku import SudokuInstaller
+from ShadowQuic import ShadowQuicInstaller
+from TrustTunnel import TrustTunnelInstaller
 
 
 class MihomoManager:
@@ -24,12 +29,12 @@ class MihomoManager:
         self.protocols = {
             '1': {
                 'name': 'AnyTLS',
-                'description': 'AnyTLS 协议 - 安全的 TLS 加密协议',
+                'description': 'AnyTLS 协议 - TLS(可选 ECH) 或 ShadowTLS/JLS/Restls 伪装',
                 'installer': AnyTLSInstaller
             },
             '2': {
                 'name': 'Vless',
-                'description': 'Vless 协议 - 支持 TLS 和 Reality 模式',
+                'description': 'Vless 协议 - TLS/Reality/TLS 伪装, 可选 WS/gRPC/XHTTP 传输',
                 'installer': VlessInstaller
             },
             '3': {
@@ -49,7 +54,7 @@ class MihomoManager:
             },
             '6': {
                 'name': 'Trojan',
-                'description': 'Trojan 协议 - 支持 TLS 和 Reality 模式',
+                'description': 'Trojan 协议 - TLS/Reality/TLS 伪装, 可选 WS/gRPC 传输',
                 'installer': TrojanInstaller
             },
             '7': {
@@ -59,8 +64,33 @@ class MihomoManager:
             },
             '8': {
                 'name': 'Shadowsocks',
-                'description': 'Shadowsocks 协议 - 支持 2022 新版和传统加密方法以及ShadowTLS和Kcp-tun',
+                'description': 'Shadowsocks 协议 - 2022/传统加密, 多用户, obfs/ShadowTLS/JLS/Restls/KCP',
                 'installer': ShadowSocksInstaller
+            },
+            '9': {
+                'name': 'VMess',
+                'description': 'VMess 协议 - TLS/Reality/TLS 伪装/无 TLS, 可选 WS/gRPC 传输',
+                'installer': VmessInstaller
+            },
+            '10': {
+                'name': 'Snell',
+                'description': 'Snell 协议 - v4/v5/v6, 可选 http/tls 混淆或 ShadowTLS 伪装',
+                'installer': SnellInstaller
+            },
+            '11': {
+                'name': 'Sudoku',
+                'description': 'Sudoku 协议 - ED25519 密钥, 带 HTTP 伪装(可过 CDN)',
+                'installer': SudokuInstaller
+            },
+            '12': {
+                'name': 'ShadowQUIC',
+                'description': 'ShadowQUIC 协议 - QUIC + JLS 伪装, 无需证书',
+                'installer': ShadowQuicInstaller
+            },
+            '13': {
+                'name': 'TrustTunnel',
+                'description': 'TrustTunnel 协议 - HTTP/2 + HTTP/3, 需要证书',
+                'installer': TrustTunnelInstaller
             }
         }
 
@@ -80,7 +110,7 @@ class MihomoManager:
     ║                                                                      ║
     ║         ⚡ Multi-Protocol Deployment & Orchestration Suite ⚡          ║
     ║                                                                      ║
-    ║                            Version 1.0                               ║
+    ║                           Version 2.1.0                              ║
     ║                                                                      ║
     ║  ═══════════════════════════════════════════════════════════════════ ║
     ║                                                                      ║
@@ -101,6 +131,7 @@ class MihomoManager:
         print("  3. 查看服务状态")
         print("  4. 重启服务")
         print("  5. 查看日志")
+        print("  6. 查看/删除已部署的协议")
         print("  0. 退出程序")
 
         print("\n" + "─" * 63)
@@ -172,12 +203,9 @@ class MihomoManager:
         print("                   📊 服务状态查询 📊                        ")
         print("═" * 63 + "\n")
 
-        try:
-            sh.systemctl("status", "mihomo", "--no-pager", "-l", _fg=True)
-        except sh.ErrorReturnCode:
+        # 状态查询逻辑在基类中(自动区分 systemd / Docker),使用任意一个安装器即可
+        if not AnyTLSInstaller().show_service_status():
             print("\n⚠️  Mihomo 服务未运行或未安装")
-        except Exception as e:
-            print(f"\n❌ 查询失败: {e}")
 
         input("\n按回车键返回主菜单...")
 
@@ -193,19 +221,16 @@ class MihomoManager:
             input("\n按回车键返回主菜单...")
             return
 
-        try:
-            print("\n🔄 正在重启服务...")
-            sh.systemctl("restart", "mihomo")
+        installer = AnyTLSInstaller()
+        print("\n🔄 正在重启服务...")
+        if installer.restart_service():
             print("✅ 服务重启成功!")
 
             # 显示新的状态
             print("\n📊 当前状态:")
-            sh.systemctl("status", "mihomo", "--no-pager", "-l", _fg=True)
-
-        except sh.ErrorReturnCode:
+            installer.show_service_status()
+        else:
             print("\n❌ 服务重启失败,请检查服务是否已安装")
-        except Exception as e:
-            print(f"\n❌ 重启失败: {e}")
 
         input("\n按回车键返回主菜单...")
 
@@ -218,13 +243,87 @@ class MihomoManager:
         print("提示: 按 Ctrl+C 退出日志查看\n")
 
         try:
-            sh.journalctl("-u", "mihomo", "-f", "--no-pager", _fg=True)
+            if not AnyTLSInstaller().view_logs():
+                print("\n⚠️  无法查看日志,请检查服务是否已安装")
         except KeyboardInterrupt:
             print("\n\n退出日志查看")
-        except sh.ErrorReturnCode:
-            print("\n⚠️  无法查看日志,请检查服务是否已安装")
-        except Exception as e:
-            print(f"\n❌ 查看失败: {e}")
+
+        input("\n按回车键返回主菜单...")
+
+    def manage_protocols(self):
+        """查看/删除已部署的协议(config.yaml 中的 listener)"""
+        print("\n" + "═" * 63)
+        print("                  📋 已部署的协议 📋                         ")
+        print("═" * 63 + "\n")
+
+        # 配置读写逻辑在基类中,使用任意一个安装器即可
+        installer = AnyTLSInstaller()
+        try:
+            listeners = installer.get_listeners()
+        except ValueError as e:
+            print(f"❌ {e}")
+            input("\n按回车键返回主菜单...")
+            return
+
+        if not listeners:
+            print("⚠️  尚未部署任何协议")
+            input("\n按回车键返回主菜单...")
+            return
+
+        # listener 名称 → 协议名称
+        protocol_names = {info['installer']().listener_name: info['name'] for info in self.protocols.values()}
+
+        labels = []
+        for i, listener in enumerate(listeners, 1):
+            name = listener.get('name')
+            label = protocol_names.get(name, listener.get('type', '未知'))
+            labels.append(label)
+            transports = '/'.join(installer.listener_transports(listener))
+            print(f"  {i}. {label}  端口 {listener.get('port')}/{transports}  [{name}]")
+            if 'reality-config' in listener:
+                server_names = listener['reality-config'].get('server-names') or ['?']
+                print(f"       Reality 伪装域名: {server_names[0]}")
+            elif 'certificate' in listener:
+                print(f"       证书: {listener['certificate']}")
+            # TLS 伪装 / ShadowQUIC 的伪装目标
+            for key, field in (('shadow-tls', ('handshake', 'dest')), ('jls-config', ('dest',)),
+                               ('res-tls', ('dest',)), ('jls-upstream', ('addr',))):
+                value = listener.get(key)
+                for part in field:
+                    value = value.get(part) if isinstance(value, dict) else None
+                if value:
+                    print(f"       伪装目标: {value}")
+
+        choice = input("\n输入编号删除对应协议(留空返回主菜单): ").strip()
+        if not choice:
+            return
+        if not choice.isdigit() or not 1 <= int(choice) <= len(listeners):
+            print("❌ 无效的编号")
+            input("\n按回车键返回主菜单...")
+            return
+
+        target = listeners[int(choice) - 1]
+        label = labels[int(choice) - 1]
+        confirm = input(f"\n确认删除 {label} (端口 {target.get('port')})? (y/n): ").strip().lower()
+        if confirm not in ['y', 'yes']:
+            print("❌ 已取消删除")
+            input("\n按回车键返回主菜单...")
+            return
+
+        installer.remove_listener(target.get('name'))
+        print(f"✅ 已从配置中删除 {label}")
+
+        if installer.detect_deployment():
+            print("\n🔄 正在重启服务使配置生效...")
+            if installer.restart_service():
+                print("✅ 服务重启成功!")
+            else:
+                print("❌ 服务重启失败,请手动重启 Mihomo")
+
+        if 'certificate' in target:
+            print(f"\nℹ️  证书文件未删除(可能仍被其它协议使用): {target['certificate']}")
+        if len(listeners) == 1:
+            print("\nℹ️  已没有部署的协议,如需彻底移除 Mihomo 请使用主菜单的卸载功能")
 
         input("\n按回车键返回主菜单...")
 
@@ -265,6 +364,9 @@ class MihomoManager:
 
                 elif choice == '5':
                     self.view_logs()
+
+                elif choice == '6':
+                    self.manage_protocols()
 
                 else:
                     print("\n❌ 无效的选项,请重新选择")

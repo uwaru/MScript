@@ -2,13 +2,12 @@
 """
 VlessEncryption.py - VLESS Encryption 协议部署模块
 继承 MihomoBase 基类,实现 VLESS Encryption 协议的具体部署
-支持混合密钥交换 (mlkem768x25519plus) 和多种加密方式
+支持混合密钥交换 (mlkem768x25519plus) 和多种加密方式,
+可选 WebSocket / gRPC / XHTTP 传输和 sing-mux 多路复用
 """
 
 import sh
 import sys
-import yaml
-import subprocess
 from BaseClass import MihomoBase
 
 
@@ -18,6 +17,7 @@ class VlessEncryptionInstaller(MihomoBase):
     def __init__(self):
         super().__init__()
         self.protocol_name = "VlessEncryption"
+        self.listener_name = "vless-encryption-in-1"
 
     def validate_padding_format(self, padding_str):
         """验证 padding 格式是否正确
@@ -161,17 +161,7 @@ class VlessEncryptionInstaller(MihomoBase):
         """生成 X25519 密钥对"""
         print("\n🔐 生成 X25519 密钥对...")
         try:
-            result = subprocess.run(
-                ["mihomo", "generate", "vless-x25519"],
-                capture_output=True,
-                text=True,
-                timeout=10
-            )
-
-            if result.returncode != 0:
-                raise Exception("X25519 密钥对生成失败")
-
-            output = result.stdout.strip()
+            output = self.mihomo_generate("vless-x25519").strip()
             lines = output.split('\n')
 
             private_key = None
@@ -199,17 +189,7 @@ class VlessEncryptionInstaller(MihomoBase):
         """生成 ML-KEM-768 密钥对"""
         print("\n🔐 生成 ML-KEM-768 密钥对...")
         try:
-            result = subprocess.run(
-                ["mihomo", "generate", "vless-mlkem768"],
-                capture_output=True,
-                text=True,
-                timeout=10
-            )
-
-            if result.returncode != 0:
-                raise Exception("ML-KEM-768 密钥对生成失败")
-
-            output = result.stdout.strip()
+            output = self.mihomo_generate("vless-mlkem768").strip()
             lines = output.split('\n')
 
             seed = None
@@ -334,6 +314,10 @@ class VlessEncryptionInstaller(MihomoBase):
         print("\n🔑 UUID 配置:")
         uuid = self.get_password_or_uuid_input(use_uuid=True)
 
+        # 传输层(WebSocket/gRPC/XHTTP 可放在 CDN/反代之后) 与多路复用
+        transport = self.get_transport_config()
+        mux = self.get_mux_config(allow_brutal=False)
+
         # 构建完整的 decryption 字符串(服务端)
         # 格式: mlkem768x25519plus.{encryption_mode}.{ticket_time}.{padding}.{X25519_PrivateKey}.{ML-KEM-768_Seed}
         decryption_parts = [
@@ -372,6 +356,8 @@ class VlessEncryptionInstaller(MihomoBase):
         print(f"  X25519 Password: {x25519_password}")
         print(f"  ML-KEM-768 Seed: {mlkem768_seed}")
         print(f"  ML-KEM-768 Client: {mlkem768_client}")
+        print(f"  传输层: {self.transport_summary(transport)}")
+        print(f"  多路复用: {self.mux_summary(mux)}")
         print(f"  端口: {port}")
         print(f"  UUID: {uuid}\n")
 
@@ -391,6 +377,8 @@ class VlessEncryptionInstaller(MihomoBase):
             'mlkem768_client': mlkem768_client,
             'decryption_str': decryption_str,
             'encryption_str': encryption_str,
+            'transport': transport,
+            'mux': mux,
             'port': port,
             'uuid': uuid
         }
@@ -399,37 +387,23 @@ class VlessEncryptionInstaller(MihomoBase):
         """生成 VLESS Encryption 配置"""
         print("⚙️ 生成 VLESS Encryption 配置...")
 
-        self.cert_dir.mkdir(parents=True, exist_ok=True)
-
-        # 使用 PyYAML 构建配置
-        config_dict = {
-            'listeners': [
+        listener = {
+            'name': self.listener_name,
+            'type': 'vless',
+            'port': config['port'],
+            'listen': '0.0.0.0',
+            'users': [
                 {
-                    'name': 'vless-encryption-in-1',
-                    'type': 'vless',
-                    'port': config['port'],
-                    'listen': '0.0.0.0',
-                    'users': [
-                        {
-                            'username': 'user1',
-                            'uuid': config['uuid']
-                        }
-                    ],
-                    'decryption': config['decryption_str'],
+                    'username': 'user1',
+                    'uuid': config['uuid']
                 }
-            ]
+            ],
+            'decryption': config['decryption_str'],
         }
+        listener.update(self.transport_listener_fields(config['transport']))
+        listener.update(self.mux_listener_fields(config['mux']))
 
-        config_file = self.cert_dir / "config.yaml"
-
-        # 使用 PyYAML 写入配置文件
-        with open(config_file, 'w', encoding='utf-8') as f:
-            yaml.dump(config_dict, f,
-                      default_flow_style=False,
-                      allow_unicode=True,
-                      sort_keys=False)
-
-        print("✅ 配置文件生成完成")
+        self.save_listener(listener)
 
     def print_final_info(self, config):
         """输出 VLESS Encryption 最终配置信息"""
@@ -439,8 +413,6 @@ class VlessEncryptionInstaller(MihomoBase):
         print("✅ VLESS Encryption 部署完成!")
         print("=" * 46 + "\n")
 
-        print(f"📋 VLESS Encryption 客户端配置:\n")
-
         # 构建客户端配置字典
         client_config = {
             'name': f'VlessEnc|{config["encryption_mode"]}|{config["rtt_mode"]}',
@@ -448,35 +420,17 @@ class VlessEncryptionInstaller(MihomoBase):
             'type': 'vless',
             'port': config['port'],
             'uuid': config['uuid'],
-            'network': 'tcp',
+            **self.transport_client_fields(config['transport']),
             'udp': True,
             'encryption': config['encryption_str'],
             'tls': False,
+            **self.mux_client_fields(config['mux']),
         }
+        self.print_client_config("VLESS Encryption", client_config)
 
-        # YAML 格式 - 使用 PyYAML 输出
-        print("---[ YAML 格式 ]---")
-        yaml_output = yaml.dump([client_config],
-                                default_flow_style=False,
-                                allow_unicode=True,
-                                sort_keys=False)
-        print(yaml_output)
-
-        # Compact YAML 格式 - 单行格式
-        print("---[ Compact 格式 ]---")
-        compact_parts = [
-            f'name: "{client_config["name"]}"',
-            f'type: {client_config["type"]}',
-            f'server: {client_config["server"]}',
-            f'port: {client_config["port"]}',
-            f'uuid: {client_config["uuid"]}',
-            f'network: {client_config["network"]}',
-            f'udp: {str(client_config["udp"]).lower()}',
-            f'encryption: "{client_config["encryption"]}"',
-            f'tls: {str(client_config["tls"]).lower()}'
-        ]
-        compact = f'- {{{", ".join(compact_parts)}}}'
-        print(f"{compact}\n")
+        if config['transport']['type'] != 'tcp':
+            print("ℹ️ 如果通过 CDN/反代访问: 客户端 server 改为 CDN 域名, 设置 tls: true 和 servername,")
+            print(f"   并在 {config['transport']['type']}-opts 中填写 Host; 服务端端口需要是 CDN 支持回源的端口\n")
 
         print("=" * 46)
         print("📌 重要信息:")
@@ -484,6 +438,7 @@ class VlessEncryptionInstaller(MihomoBase):
         print(f"  加密方式: {config['encryption_mode']}")
         print(f"  RTT 模式: {config['rtt_mode']}")
         print(f"  票据时间: {config['ticket_time']}")
+        print(f"  传输层: {self.transport_summary(config['transport'])}")
         print(f"  端口: {config['port']}")
         print(f"  UUID: {config['uuid']}\n")
 
@@ -504,82 +459,16 @@ class VlessEncryptionInstaller(MihomoBase):
         print("🔐 完整 Encryption 字符串(客户端):")
         print(f"  {config['encryption_str']}\n")
 
-        print("🎯 防火墙设置:")
-        print(f"  请确保开放端口: {config['port']}\n")
-        print("  Ubuntu/Debian:")
-        print(f"    sudo ufw allow {config['port']}/tcp")
-        print(f"    sudo ufw allow {config['port']}/udp\n")
-        print("  CentOS/RHEL:")
-        print(f"    sudo firewall-cmd --permanent --add-port={config['port']}/tcp")
-        print(f"    sudo firewall-cmd --permanent --add-port={config['port']}/udp")
-        print(f"    sudo firewall-cmd --reload\n")
-
-        print("=" * 46 + "\n")
-
-        print("🔧 服务管理命令:")
-        print("  查看状态: systemctl status mihomo")
-        print("  重启服务: systemctl restart mihomo")
-        print("  查看日志: journalctl -u mihomo -f")
-        print("  停止服务: systemctl stop mihomo\n")
-
-        print("=" * 46 + "\n")
-
-        print("📊 当前服务状态（Docker方式部署无法查看状态）:")
-        try:
-            sh.systemctl("status", "mihomo", "--no-pager", "-l", _fg=True)
-        except:
-            pass
+        self.print_firewall(config['port'], ('tcp',))
+        self.print_finish()
 
         print("\n✅ 安装完成!请将上面的配置信息添加到您的客户端中。")
         print("\n💡 提示: VLESS Encryption 使用混合量子密钥交换,提供更高的安全性!")
         print("💡 注意: 该协议不支持 TLS,加密完全依赖 VLESS Encryption 本身的加密机制。")
 
     def install(self):
-        """VLESS Encryption 完整安装流程"""
-        try:
-            print("\n" + "=" * 46)
-            print("🚀 开始安装 VLESS Encryption")
-            print("=" * 46)
-
-            # 检查必要依赖
-            self.check_dependencies()
-
-            # 选择部署方式
-            deployment_method = self.get_deployment_method()
-
-            # 检测架构
-            bin_arch, level = self.detect_architecture()
-
-            # 只有直接部署才需要安装 Mihomo
-            if deployment_method == 'systemd':
-                self.install_mihomo(bin_arch, level)
-
-            # 获取部署配置
-            config = self.get_deployment_config()
-
-            # 生成配置 (VLESS Encryption 不需要证书)
-            self.generate_config(config)
-
-            # 根据部署方式执行不同操作
-            if deployment_method == 'systemd':
-                # 创建 systemd 服务
-                self.create_systemd_service()
-            else:
-                # 创建并启动 Docker 容器
-                self.create_docker_compose_file(self.cert_dir, self.protocol_name, config['port'])
-                self.start_docker_service(self.cert_dir)
-
-            # 输出最终信息
-            self.print_final_info(config)
-
-        except KeyboardInterrupt:
-            print("\n\n❌ 用户取消操作")
-            sys.exit(1)
-        except Exception as e:
-            print(f"\n❌ 安装过程出错: {e}")
-            import traceback
-            traceback.print_exc()
-            sys.exit(1)
+        """VLESS Encryption 完整安装流程 (不需要证书)"""
+        self.run_install()
 
 
 if __name__ == "__main__":

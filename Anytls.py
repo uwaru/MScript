@@ -2,11 +2,12 @@
 """
 Anytls.py - AnyTLS 协议部署模块
 继承 MihomoBase 基类,实现 AnyTLS 协议的具体部署
+支持 TLS(可选 ECH) 和 TLS 伪装(ShadowTLS v3、JLS、Restls) 两种模式
 """
 
 import sh
 import sys
-import yaml
+from pathlib import Path
 from BaseClass import MihomoBase
 
 
@@ -16,21 +17,35 @@ class AnyTLSInstaller(MihomoBase):
     def __init__(self):
         super().__init__()
         self.protocol_name = "AnyTLS"
+        self.listener_name = "anytls-in-1"
+
+    def get_padding_scheme(self):
+        """可选: 从文件读取自定义 padding-scheme(服务端会下发给客户端, 客户端无需配置)"""
+        print("\n🧩 padding-scheme: 自定义 AnyTLS 的填充方案, 用于改变流量长度特征")
+        print("  格式见 https://github.com/anytls/anytls-go/blob/main/docs/protocol.md#cmdupdatepaddingscheme")
+        if not self.ask_yes_no("是否使用自定义 padding-scheme?", default=False):
+            return None
+
+        while True:
+            path = input("请输入 padding-scheme 文件路径: ").strip()
+            try:
+                scheme = Path(path).expanduser().read_text(encoding="utf-8").strip()
+            except OSError as e:
+                print(f"❌ 无法读取文件: {e}")
+                continue
+            if not scheme:
+                print("❌ 文件内容为空")
+                continue
+            print(f"✅ 已读取 padding-scheme ({len(scheme.splitlines())} 行)")
+            return scheme
 
     def get_deployment_config(self):
         """获取 AnyTLS 部署配置"""
         print("\n" + "=" * 42)
         print("⚙️ AnyTLS 部署配置")
-        print("=" * 42 + "\n")
+        print("=" * 42)
 
-        # 获取域名
-        domain = self.get_domain_input()
-
-        # 选择证书类型
-        use_self_signed = self.get_cert_type_choice()
-
-        # 获取邮箱(仅在使用正式证书时)
-        email = None if use_self_signed else self.get_email_input()
+        security = self.get_security_config(('tls', 'camouflage'))
 
         # 获取端口
         print("\n📌 端口配置:")
@@ -40,191 +55,103 @@ class AnyTLSInstaller(MihomoBase):
         print("\n🔑 密码配置:")
         password = self.get_password_or_uuid_input(use_uuid=False, prompt_type="密码")
 
-        # 确认配置
-        config_info = {
-            "域名": domain,
-            "证书": '自签证书' if use_self_signed else 'acme.sh 正式证书',
-            "端口": port,
-            "密码": password
-        }
-        if not use_self_signed:
-            config_info["邮箱"] = email
+        padding_scheme = self.get_padding_scheme()
 
-        if not self.confirm_config(config_info):
+        summary = self.security_summary(security)
+        summary.update({
+            "端口": port,
+            "密码": password,
+            "padding-scheme": "自定义" if padding_scheme else "默认",
+        })
+        if not self.confirm_config(summary):
             sys.exit(1)
 
-        return domain, email, port, password, use_self_signed
+        return {
+            'security': security,
+            'port': port,
+            'password': password,
+            'padding_scheme': padding_scheme,
+        }
 
-    def generate_config(self, domain, port, password):
+    def generate_config(self, config):
         """生成 AnyTLS 配置"""
         print("⚙️ 生成 AnyTLS 配置...")
 
-        config = {
-            'listeners': [
-                {
-                    'name': 'anytls-in-1',
-                    'type': 'anytls',
-                    'port': port,
-                    'listen': '0.0.0.0',
-                    'users': {
-                        'username1': password
-                    },
-                    'certificate': './server.crt',
-                    'private-key': './server.key'
-                }
-            ]
+        listener = {
+            'name': self.listener_name,
+            'type': 'anytls',
+            'port': config['port'],
+            'listen': '0.0.0.0',
+            'users': {
+                'username1': config['password']
+            },
         }
+        listener.update(self.security_listener_fields(config['security']))
+        if config['padding_scheme']:
+            listener['padding-scheme'] = config['padding_scheme']
 
-        config_file = self.cert_dir / "config.yaml"
-        with open(config_file, 'w', encoding='utf-8') as f:
-            yaml.dump(config, f, default_flow_style=False, allow_unicode=True)
+        self.save_listener(listener)
 
-        print("✅ 配置文件生成完成")
-
-    def print_final_info(self, domain, port, password, use_self_signed):
+    def print_final_info(self, config):
         """输出 AnyTLS 最终配置信息"""
         public_ip = self.get_public_ip()
+        sec = config['security']
+        server = self.client_server(sec, public_ip)
+        host = self.security_host(sec, public_ip)
+        if sec['mode'] == 'tls':
+            name = f"{host}|AnyTLS"
+        else:
+            name = f"AnyTLS|{self.security_mode_name(sec)}|{host}"
 
         print("\n" + "=" * 46)
         print("✅ AnyTLS 部署完成!")
         print("=" * 46 + "\n")
 
-        if use_self_signed:
-            print("\n⚠️ 警告: 使用自签证书需要:")
-            print("   - 客户端开启跳过证书验证 'skip-cert-verify: true'")
-            print("   - 或允许使用不安全的证书(AllowInsecure)")
-            input("\n按回车继续...")
+        self.warn_self_signed(sec)
 
-        print("📋 AnyTLS 客户端配置:\n")
+        proxy = {
+            'name': name,
+            'type': 'anytls',
+            'server': server,
+            'port': config['port'],
+            'password': config['password'],
+            'udp': True,
+            'tfo': True,
+        }
+        proxy.update(self.security_client_fields(sec, sni_key='sni'))
 
-        skip_verify = "true" if use_self_signed else "false"
+        # 分享链接只支持 TLS
+        uris = None
+        if sec['mode'] == 'tls':
+            params = {
+                'peer': sec['domain'],
+                'insecure': '1' if sec['use_self_signed'] else '0',
+                'fastopen': '1',
+                'udp': '1',
+            }
+            uris = [self.build_uri('anytls', config['password'], server, config['port'], params, name)]
 
-        print("---[ YAML 格式 ]---")
-        print(f"- name: {domain}|AnyTLS")
-        print(f"  server: {domain}")
-        print(f"  type: anytls")
-        print(f"  port: {port}")
-        print(f"  password: {password}")
-        print(f"  skip-cert-verify: {skip_verify}")
-        print(f"  sni: {domain}")
-        print(f"  udp: true")
-        print(f"  tfo: true")
-        print(f"  tls: true")
-        print(f"  client-fingerprint: chrome\n")
-
-        print("---[ Compact 格式 ]---")
-        compact = f'- {{name: "{domain}|AnyTLS", type: anytls, server: {domain}, port: {port}, password: "{password}", skip-cert-verify: {skip_verify}, sni: {domain}, udp: true, tfo: true, tls: true, client-fingerprint: chrome}}'
-        print(f"{compact}\n")
-
-        insecure_flag = "1" if use_self_signed else "0"
-        print("---[ URI 格式 ]---")
-        uri = f"anytls://{password}@{domain}:{port}?peer={domain}&insecure={insecure_flag}&fastopen=1&udp=1#{domain}|AnyTLS"
-        print(f"{uri}\n")
+        self.print_client_config("AnyTLS", proxy, uris)
+        if sec.get('ech'):
+            print("ℹ️ ECH 配置(ech-opts)只包含在 YAML/Compact 格式中, 分享链接不包含\n")
 
         print("=" * 46)
         print("📌 重要信息:")
         print(f"  服务器 IP: {public_ip}")
-        print(f"  域名: {domain}")
-        print(f"  端口: {port}")
-        print(f"  密码: {password}\n")
+        for key, value in self.security_summary(sec).items():
+            print(f"  {key}: {value}")
+        print(f"  端口: {config['port']}")
+        print(f"  密码: {config['password']}\n")
 
-        print("🔒 证书信息:")
-        print(f"  证书位置: {self.cert_dir}/server.crt")
-        print(f"  私钥位置: {self.cert_dir}/server.key")
-        if use_self_signed:
-            print(f"  类型: 自签证书 (有效期 365 天)")
-        else:
-            print(f"  自动续期: 已配置(acme.sh 会自动续期)\n")
-
-        print("🎯 防火墙设置:")
-        print(f"  请确保开放端口: {port}\n")
-        print("  Ubuntu/Debian:")
-        print(f"    sudo ufw allow {port}/tcp")
-        print(f"    sudo ufw allow {port}/udp\n")
-        print("  CentOS/RHEL:")
-        print(f"    sudo firewall-cmd --permanent --add-port={port}/tcp")
-        print(f"    sudo firewall-cmd --permanent --add-port={port}/udp")
-        print(f"    sudo firewall-cmd --reload\n")
-
-        print("=" * 46 + "\n")
-
-        print("🔧 服务管理命令:")
-        print("  查看状态: systemctl status mihomo")
-        print("  重启服务: systemctl restart mihomo")
-        print("  查看日志: journalctl -u mihomo -f")
-        print("  停止服务: systemctl stop mihomo\n")
-
-        if not use_self_signed:
-            print("🔄 证书续期:")
-            print(f"  查看证书: {self.acme_sh} --info -d {domain} --ecc")
-            print(f"  手动续期: {self.acme_sh} --renew -d {domain} --ecc --force\n")
-
-        print("=" * 46 + "\n")
-
-        print("📊 当前服务状态（Docker方式部署无法查看状态）:")
-        try:
-            sh.systemctl("status", "mihomo", "--no-pager", "-l", _fg=True)
-        except:
-            pass
+        self.print_cert_info(sec)
+        self.print_firewall(config['port'], ('tcp',))
+        self.print_finish(sec)
 
         print("\n✅ 安装完成!请将上面的配置信息添加到您的客户端中或直接使用URI格式分享链接。")
 
     def install(self):
         """AnyTLS 完整安装流程"""
-        try:
-            print("\n" + "=" * 46)
-            print("🚀 开始安装 AnyTLS")
-            print("=" * 46)
-
-            # 检查必要依赖
-            self.check_dependencies()
-
-            # 选择部署方式
-            deployment_method = self.get_deployment_method()
-
-            # 检测架构
-            bin_arch, level = self.detect_architecture()
-
-            # 只有直接部署才需要安装 Mihomo
-            if deployment_method == 'systemd':
-                self.install_mihomo(bin_arch, level)
-
-            # 获取部署配置
-            domain, email, port, password, use_self_signed = self.get_deployment_config()
-
-            # 根据证书类型执行不同操作
-            if use_self_signed:
-                # 生成自签证书
-                self.generate_self_signed_cert(domain)
-            else:
-                # 安装 acme.sh
-                self.install_acme_sh(email)
-                # 申请证书
-                self.request_certificate(domain, email)
-
-            # 生成配置
-            self.generate_config(domain, port, password)
-
-            # 根据部署方式执行不同操作
-            if deployment_method == 'systemd':
-                # 创建 systemd 服务
-                self.create_systemd_service()
-            else:
-                # 创建并启动 Docker 容器
-                self.create_docker_compose_file(self.cert_dir, self.protocol_name, port)
-                self.start_docker_service(self.cert_dir)
-
-            # 输出最终信息
-            self.print_final_info(domain, port, password, use_self_signed)
-
-        except KeyboardInterrupt:
-            print("\n\n❌ 用户取消操作")
-            sys.exit(1)
-        except Exception as e:
-            print(f"\n❌ 安装过程出错: {e}")
-            import traceback
-            traceback.print_exc()
-            sys.exit(1)
+        self.run_install()
 
 
 if __name__ == "__main__":

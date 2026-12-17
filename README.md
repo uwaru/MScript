@@ -16,25 +16,35 @@ MScript 是一个基于 Mihomo 的多协议部署管理工具,提供友好的交
 
 - 🚀 **一键部署** - 自动化安装流程
 - ⚒️ **部署方式“双料特工”** - Systemd 和 Docker 双模式
-- 🔧 **多协议支持** - 支持 5+ 种主流代理协议
-- 🎯 **双模式选择** - TLS 和 Reality 模式任你选择
+- 🔧 **多协议支持** - 支持 13 种主流代理协议, 可同时部署多个
+- 🎯 **多种安全模式** - TLS(可选 ECH)、Reality、ShadowTLS v3 / JLS / Restls 伪装任你选择
+- 🚚 **多种传输层** - WebSocket / gRPC / XHTTP, 可套 CDN
 - 🔒 **证书管理** - 自动申请和续期 SSL 证书
 - 📊 **服务管理** - 内置服务状态监控和日志查看
-- 🎨 **友好界面** - 清晰的菜单和详细的提示信息
+- 🎨 **友好界面** - 清晰的菜单和详细的提示信息, 新功能均为可选项, 默认关闭
 - 📋 **多格式输出** - YAML、Compact、URI 三种配置格式
 
 ## 🌐 支持协议
 
-| 协议                 | TLS 模式 | Reality 模式 | 特点                                                  |
-| -------------------- | -------- | ------------ | ----------------------------------------------------- |
-| **AnyTLS**           | ✅       | ❌           | 安全的 TLS 加密协议                                   |
-| **Vless**            | ✅       | ✅           | 支持 xtls-rprx-vision 流控                            |
-| **Trojan**           | ✅       | ✅           | 伪装成 HTTPS 流量                                     |
-| **Mieru**            | ❌       | ❌           | 简单轻量的代理协议                                    |
-| **TUIC V5**          | ✅       | ❌           | 基于 QUIC 的高性能代理                                |
-| **Hysteria2**        | ✅       | ❌           | 专为不稳定网络优化                                    |
-| **Vless Encryption** | ❌       | ❌           | 后量子安全加密协议                                    |
-| **ShadowSocks**      | ❌       | ❌           | 支持 2022 新版和传统加密方法以及 ShadowTLS 和 Kcp-tun |
+需要 mihomo v1.19.35 或更新版本(脚本默认安装最新版)。
+
+| 协议                 | TLS 模式 | Reality 模式 | TLS 伪装¹ | 特点                                                         |
+| -------------------- | -------- | ------------ | --------- | ------------------------------------------------------------ |
+| **AnyTLS**           | ✅ ECH   | ❌           | ✅        | 安全的 TLS 加密协议, 可自定义 padding-scheme                 |
+| **Vless**            | ✅ ECH   | ✅           | ✅        | xtls-rprx-vision 流控, WS/gRPC/XHTTP 传输, sing-mux          |
+| **Trojan**           | ✅ ECH   | ✅           | ✅        | 伪装成 HTTPS 流量, WS/gRPC 传输, sing-mux                    |
+| **VMess**            | ✅ ECH   | ✅           | ✅        | 也可不用 TLS, WS/gRPC 传输, sing-mux                         |
+| **Mieru**            | ❌       | ❌           | ❌        | 简单轻量的代理协议, 可选 traffic-pattern                     |
+| **TUIC V5**          | ✅ ECH   | ❌           | ❌        | 基于 QUIC 的高性能代理, 可选 bbr-profile                     |
+| **Hysteria2**        | ✅ ECH   | ❌           | ❌        | 专为不稳定网络优化, Salamander 混淆, HTTP/3 伪装站           |
+| **Vless Encryption** | ❌       | ❌           | ❌        | 后量子安全加密协议, WS/gRPC/XHTTP 传输                       |
+| **ShadowSocks**      | ❌       | ❌           | ✅        | 2022/传统加密, 多用户, simple-obfs / KCP                     |
+| **Snell**            | ❌       | ❌           | ✅        | v4/v5/v6, http/tls 混淆, 同时输出 Surge 配置                 |
+| **Sudoku**           | ❌       | ❌           | ❌        | ED25519 密钥对, HTTP 伪装(可过 CDN)                          |
+| **ShadowQUIC**       | ❌       | ❌           | 内置 JLS  | QUIC + JLS 伪装, 无需证书                                    |
+| **TrustTunnel**      | ✅ ECH   | ❌           | ❌        | HTTP/2 + HTTP/3                                              |
+
+¹ TLS 伪装: ShadowTLS v3 / JLS / Restls, 借用真实网站的 TLS 握手, 无需域名和证书。
 
 ## 🚀 快速开始
 
@@ -202,7 +212,10 @@ deactivate
    - `3` - 查看服务状态
    - `4` - 重启服务
    - `5` - 查看日志
+   - `6` - 查看/删除已部署的协议
    - `0` - 退出程序
+
+   多个协议可以同时部署在同一个 Mihomo 上:每装一个协议会在 `config.yaml` 中新增一条 listener,重装同一协议只替换它自己那条;端口与已部署的协议冲突时会提示换一个(TCP 与 UDP 协议可以共用同一端口号)。
 
 3. **选择协议**
 
@@ -278,8 +291,8 @@ journalctl -u mihomo -n 100
 ### 配置文件位置
 
 - **配置文件**: `/root/.config/mihomo/config.yaml`
-- **证书文件**: `/root/.config/mihomo/server.crt`
-- **私钥文件**: `/root/.config/mihomo/server.key`
+- **证书文件**: `/root/.config/mihomo/certs/<域名>.crt`(按域名分开存放)
+- **私钥文件**: `/root/.config/mihomo/certs/<域名>.key`
 - **服务文件**: `/etc/systemd/system/mihomo.service`
 
 ### 防火墙设置
@@ -408,6 +421,18 @@ rm MScript-main -r
 
 ## 📝 更新日志
 
+### v2.1.0 (2026-12-17)
+
+- 新增 VMess、Snell、Sudoku、ShadowQUIC、TrustTunnel 协议(需要 mihomo v1.19.35 及以上)
+- 支持多个协议同时部署,证书按域名分开存放;主菜单新增「查看/删除已部署的协议」
+- 新增可选功能:ECH、WebSocket / gRPC / XHTTP 传输、ShadowTLS v3 / JLS / Restls 伪装、sing-mux 多路复用(可选 TCP Brutal)、bbr-profile、Hysteria2 伪装站、Mieru traffic-pattern、AnyTLS padding-scheme、Shadowsocks 多用户和 simple-obfs
+- 修复:全新系统上不会安装 mihomo(依赖检测始终判定命令已存在)
+- 修复:acme.sh 续期证书后 mihomo 不会加载新证书
+- 修复:重新部署后新配置不生效;在 systemd 与 Docker 之间切换部署方式时端口冲突
+- 修复:Docker 部署时 Reality / VLESS Encryption 无法生成密钥;服务状态、重启、日志支持 Docker 部署
+- 修复:Shadowsocks ShadowTLS v3 客户端配置缺少密码;Hysteria2 客户端带宽方向
+- TUIC 的用户标识改为必须是 UUID
+
 ### v2.0.0 (2025-11-25)
 
 - 正式添加对 Docker 部署的支持
@@ -428,7 +453,7 @@ rm MScript-main -r
 - ✅ 完整的服务管理功能
 
 ## ⚠️ 目前已知的存在的问题
-1.在使用acme.sh自动更新管理证书时，更新后的证书不会自动替换掉mihomo工作目录下的过期证书，当前脚本版本可以运行以下命令解决该问题：
+1.(v2.1.0 已修复)在使用acme.sh自动更新管理证书时，更新后的证书不会自动替换掉mihomo工作目录下的过期证书。使用 v2.1.0 之前版本安装的用户可以运行以下命令解决该问题：
 #使用普通方式进行安装的（请将example.com替换为你正在使用的域名）
 ```
 ~/.acme.sh/acme.sh --install-cert -d example.com \
