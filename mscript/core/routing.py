@@ -1,0 +1,174 @@
+"""分流向导: 选择规则集合 → 选择出站(或新建代理组) → 生成 rule-providers 和 rules
+
+    plan = plan_route(session, RouteRequest(...))   # 计算要新增的内容, 不修改草稿
+    apply_plan(session, plan)                       # 写入草稿
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Optional
+
+from . import rules as rule_lib
+from . import rulesets
+from .errors import ValidationError
+
+NEW_GROUP = '__new_group__'
+
+
+@dataclass
+class RouteRequest:
+    """
+    Attributes:
+        presets: 预设规则集合的名称(rulesets.PRESETS)
+        providers: 已有的 rule-providers 名称
+        custom: 新的自定义规则集合 {'name', 'url', 'behavior', 'format'}
+        target: 出站名称; NEW_GROUP 表示新建代理组 new_group
+        inbounds: 只对这些入站(listener 名称)生效, 为空时对所有入站生效
+        no_resolve: 按 IP 匹配的规则集合加 no-resolve(域名请求不解析 IP)
+        position: 'before-match' 插在 MATCH 之前 / 'top' 插在最前面
+        final: 没有 MATCH 规则时追加 MATCH,final; None 不追加
+        download_proxy: 下载规则集合使用的出站
+    """
+    presets: list = field(default_factory=list)
+    providers: list = field(default_factory=list)
+    custom: Optional[dict] = None
+    target: str = 'DIRECT'
+    new_group: Optional[dict] = None
+    inbounds: list = field(default_factory=list)
+    no_resolve: bool = True
+    position: str = 'before-match'
+    final: Optional[str] = None
+    download_proxy: Optional[str] = None
+
+
+@dataclass
+class RoutePlan:
+    providers: dict = field(default_factory=dict)    # 新增的 rule-providers
+    reused: list = field(default_factory=list)       # 已存在而直接引用的 rule-providers
+    group: Optional[dict] = None                     # 新建的代理组
+    rules: list = field(default_factory=list)        # 新增的规则
+    duplicates: list = field(default_factory=list)   # 已存在而跳过的规则
+    position: str = 'before-match'
+    final_rule: Optional[str] = None
+
+    def summary(self):
+        lines = []
+        if self.group:
+            lines.append(f"新建代理组 {self.group['name']} ({self.group['type']}): "
+                         f"{', '.join(self.group.get('proxies') or [])}")
+        lines += [f"新增规则集合 {name}: {entry.get('url') or entry.get('path') or ''}"
+                  for name, entry in self.providers.items()]
+        lines += [f"使用已有规则集合 {name}" for name in self.reused]
+        where = "最前面" if self.position == 'top' else "MATCH 之前"
+        lines += [f"新增规则({where}) {line}" for line in self.rules]
+        lines += [f"已存在, 跳过 {line}" for line in self.duplicates]
+        if self.final_rule:
+            lines.append(f"新增兜底规则 {self.final_rule}")
+        return lines
+
+
+def inbound_condition(inbounds):
+    conditions = [rule_lib.condition('IN-NAME', name) for name in inbounds]
+    return rule_lib.combine(conditions, 'OR')
+
+
+def rule_line(provider, target, ip, inbounds=(), no_resolve=True):
+    """引用规则集合的一条规则"""
+    if inbounds:
+        payload = f"({rule_lib.condition('RULE-SET', provider)},{inbound_condition(inbounds)})"
+        return f"AND,{payload},{target}"
+    line = f"RULE-SET,{provider},{target}"
+    if ip and no_resolve:
+        line += ",no-resolve"
+    return line
+
+
+def plan_route(session, request):
+    """计算分流向导要新增的内容
+
+    Raises:
+        ValidationError: 请求不完整或引用不存在的内容
+    """
+    errors = []
+    plan = RoutePlan(position=request.position)
+    existing = dict(session.items('rule-providers'))
+    selected = []   # [(名称, 是否按 IP 匹配)]
+
+    for name in request.presets:
+        try:
+            preset = rulesets.preset(name)
+        except KeyError:
+            errors.append(f"没有预设规则集合 {name}")
+            continue
+        if name in existing:
+            plan.reused.append(name)
+        else:
+            plan.providers[name] = preset.provider(request.download_proxy)
+        selected.append((name, preset.ip))
+    for name in request.providers:
+        if name not in existing:
+            errors.append(f"规则集合 {name} 不存在")
+            continue
+        plan.reused.append(name)
+        selected.append((name, (existing[name] or {}).get('behavior') == 'ipcidr'))
+    if request.custom:
+        custom = request.custom
+        name = (custom.get('name') or '').strip()
+        error = rulesets.name_error(name, set(existing) | set(plan.providers))
+        if error:
+            errors.append(f"自定义规则集合: {error}")
+        else:
+            behavior = custom.get('behavior') or 'domain'
+            plan.providers[name] = rulesets.provider_entry(
+                'http', behavior, custom.get('format') or 'yaml', name, url=(custom.get('url') or '').strip(),
+                proxy=request.download_proxy)
+            selected.append((name, behavior == 'ipcidr'))
+    if not selected:
+        errors.append("至少选择一个规则集合")
+
+    targets = set(session.targets())
+    if request.target == NEW_GROUP:
+        group = request.new_group or {}
+        if not group.get('name'):
+            errors.append("新建代理组需要名称")
+        elif group['name'] in targets or group['name'] in rule_lib.BUILTIN_TARGETS:
+            errors.append(f"名称 {group['name']} 已被使用")
+        plan.group = group
+        target = group.get('name')
+    else:
+        target = request.target
+        if target not in targets and target not in rule_lib.BUILTIN_TARGETS:
+            errors.append(f"出站 {target} 不存在")
+
+    listeners = set(session.listener_names())
+    for name in request.inbounds:
+        if name not in listeners:
+            errors.append(f"入站 {name} 不存在")
+    if errors:
+        raise ValidationError(errors)
+
+    current = set(session.rules())
+    for name, ip in selected:
+        line = rule_line(name, target, ip, request.inbounds, request.no_resolve)
+        if line in current or line in plan.rules:
+            plan.duplicates.append(line)
+        else:
+            plan.rules.append(line)
+    if request.final and rule_lib.match_index(session.rules()) is None:
+        plan.final_rule = f"MATCH,{request.final}"
+    return plan
+
+
+def apply_plan(session, plan):
+    """把分流计划写入草稿"""
+    if plan.group:
+        session.put('proxy-groups', plan.group['name'], plan.group)
+    for name, entry in plan.providers.items():
+        session.put('rule-providers', name, entry)
+    lines = session.rules()
+    if plan.final_rule:
+        lines.append(plan.final_rule)
+    index = rule_lib.insert_position(lines, plan.position)
+    lines[index:index] = plan.rules
+    session.set_rules(lines)

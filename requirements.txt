@@ -1,0 +1,4 @@
+# MScript 运行依赖(Linux, Python 3.12)
+textual==8.2.8        # 终端界面
+segno==1.6.6          # 分享链接二维码
+ruamel.yaml==0.19.1   # 读写 config.yaml(保留注释和格式)

@@ -1,0 +1,176 @@
+"""节点详情: 概要、客户端配置(YAML / Compact)、分享链接和二维码、服务端配置"""
+
+from __future__ import annotations
+
+from rich.syntax import Syntax
+from rich.text import Text
+from textual.binding import Binding
+from textual.containers import VerticalScroll
+from textual.screen import Screen
+from textual.widgets import Footer, Header, Static, TabbedContent, TabPane
+
+from ...core import deployments, hints, yamlio
+from ...core.describe import cert_domain, listener_ports, listener_security
+from ...core.errors import ConfigError, MScriptError
+from ...core.ports import listener_transports
+from ..dialogs import InputDialog
+from ..widgets import key_value_table, qr_text
+from .common import delete_node
+
+
+def yaml_view(text):
+    return Syntax(text, 'yaml', theme='ansi_dark', background_color='default', word_wrap=True)
+
+
+class NodeDetailScreen(Screen):
+    BINDINGS = [
+        Binding('escape', 'app.pop_screen', '返回'),
+        Binding('y', 'copy_yaml', '复制 YAML'),
+        Binding('c', 'copy_compact', '复制 Compact'),
+        Binding('u', 'copy_uri', '复制链接'),
+        Binding('g', 'regenerate', '重新生成'),
+        Binding('d', 'delete', '删除节点'),
+    ]
+
+    def __init__(self, ctx, node_name):
+        super().__init__()
+        self.ctx = ctx
+        self.node_name = node_name
+        self.error = None
+        try:
+            self.item = ctx.find(node_name)
+        except ConfigError as e:
+            self.item = None
+            self.error = f"无法读取 config.yaml: {e}"
+        if self.item is None and not self.error:
+            self.error = f"没有找到节点 {node_name}"
+        self.client = self.item.client if self.item else None
+
+    # ============================= 内容 =============================
+
+    def summary_rows(self):
+        item = self.item
+        if item.state and item.protocol:
+            rows = list(item.protocol.summary(item.state['options']).items())
+            rows += [("服务器地址", item.state.get('public_ip')), ("部署时间", item.state.get('created')),
+                     ("更新时间", item.state.get('updated'))]
+            return rows
+        return [("类型", item.listener.get('type')), ("端口", listener_ports(item.listener)),
+                ("安全层 / 伪装", listener_security(item.listener))]
+
+    def notes_text(self):
+        item, client = self.item, self.client
+        lines = []
+        if client:
+            lines += [f"• {note}" for note in client.notes]
+        else:
+            lines.append("• 没有保存的客户端配置: 这个节点没有部署记录, 重新部署后可以在这里查看")
+
+        port = item.listener.get('port')
+        transports = tuple(client.firewall) if client else listener_transports(item.listener)
+        lines += ["", f"防火墙需要放行端口 {port} ({'/'.join(t.upper() for t in transports)}):"]
+        for system, commands in hints.firewall_commands(port, transports).items():
+            lines.append(f"  {system}:")
+            lines += [f"    {command}" for command in commands]
+
+        lines += ["", "服务管理:"]
+        lines += [f"  {label}: {command}" for label, command in hints.service_commands(self.ctx.deployment())]
+
+        domain = cert_domain(item.listener)
+        if domain:
+            cert_file, key_file = self.ctx.paths.cert_paths(domain)
+            lines += ["", f"证书: {cert_file}", f"私钥: {key_file}"]
+            sec = (item.state or {}).get('options', {}).get('security') or {}
+            if sec.get('mode') == 'tls' and not sec.get('use_self_signed'):
+                lines += [f"  {label}: {command}"
+                          for label, command in hints.cert_renew_commands(self.ctx.paths.acme_sh, domain)]
+        return Text("\n".join(lines))
+
+    def yaml_text(self):
+        return yamlio.dump_block(self.client.proxies) if self.client else ''
+
+    def compact_text(self):
+        if not self.client:
+            return ''
+        return "\n".join("- " + yamlio.dump_flow(proxy) for proxy in self.client.proxies)
+
+    def uri_text(self):
+        return "\n".join(self.client.uris) if self.client else ''
+
+    # ============================= 界面 =============================
+
+    def compose(self):
+        yield Header()
+        if self.error:
+            yield Static(Text(self.error, style='red'), classes='panel')
+            yield Footer()
+            return
+        yield Static(Text.assemble((self.item.label, 'bold'), " · ", self.item.name), classes='screen-title')
+        with TabbedContent(id='tabs'):
+            with TabPane("概要", id='tab-summary'):
+                with VerticalScroll():
+                    yield Static(key_value_table(self.summary_rows()))
+                    yield Static(self.notes_text(), id='notes')
+            if self.client:
+                with TabPane("客户端 YAML", id='tab-yaml'):
+                    with VerticalScroll():
+                        yield Static(yaml_view(self.yaml_text()))
+                with TabPane("Compact", id='tab-compact'):
+                    with VerticalScroll():
+                        yield Static(self.compact_text(), markup=False)
+                if self.client.uris:
+                    with TabPane("分享链接 / 二维码", id='tab-uri'):
+                        with VerticalScroll():
+                            for uri in self.client.uris:
+                                yield Static(uri, markup=False, classes='uri')
+                                yield Static(qr_text(uri), classes='qr')
+                for index, (label, text) in enumerate(self.client.extras.items()):
+                    with TabPane(f"{label} 格式", id=f"tab-extra-{index}"):
+                        with VerticalScroll():
+                            yield Static(text, markup=False)
+            with TabPane("服务端配置", id='tab-server'):
+                with VerticalScroll():
+                    yield Static(yaml_view(yamlio.dump_block(yamlio.to_plain(self.item.listener))))
+        yield Footer()
+
+    # ============================= 操作 =============================
+
+    def _copy(self, text, what):
+        if not text:
+            self.notify(f"没有可复制的{what}", severity='warning')
+            return
+        self.app.copy_to_clipboard(text)
+        self.notify(f"已复制{what}(需要终端支持 OSC 52; 不支持时可按住 Shift 用鼠标选择文本)")
+
+    def action_copy_yaml(self):
+        self._copy(self.yaml_text(), "客户端 YAML")
+
+    def action_copy_compact(self):
+        self._copy(self.compact_text(), " Compact 配置")
+
+    def action_copy_uri(self):
+        self._copy(self.uri_text(), "分享链接")
+
+    def action_regenerate(self):
+        if not (self.item and self.item.state):
+            self.notify("这个节点没有部署记录, 无法重新生成", severity='warning')
+            return
+
+        def regenerate(public_ip):
+            if not public_ip:
+                return
+            try:
+                deployments.regenerate_client(self.ctx.paths.config_dir, self.node_name, public_ip)
+            except (KeyError, MScriptError) as e:
+                self.notify(f"重新生成失败: {e}", severity='error')
+                return
+            self.app.switch_screen(NodeDetailScreen(self.ctx, self.node_name))
+            self.app.notify(f"已按服务器地址 {public_ip} 重新生成客户端配置")
+
+        self.app.push_screen(InputDialog(
+            "重新生成客户端配置", "按新的服务器地址重新生成客户端配置(TLS 节点的客户端地址是域名, 不受影响):",
+            value=self.item.state.get('public_ip') or ''), regenerate)
+
+    def action_delete(self):
+        if self.item:
+            delete_node(self, self.ctx, self.node_name, on_done=self.app.pop_screen)

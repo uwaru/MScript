@@ -1,0 +1,165 @@
+"""通用编辑屏幕: 由字段定义生成的表单、YAML 文本编辑"""
+
+from __future__ import annotations
+
+from rich.text import Text
+from textual import on
+from textual.binding import Binding
+from textual.containers import Horizontal
+from textual.screen import Screen
+from textual.widgets import Button, Footer, Header, Static, TextArea
+
+from ...core import yamlio
+from ...core.errors import ConfigError
+from ...core.forms import FormContext
+from ..widgets import FormView
+
+
+def error_text(errors):
+    if isinstance(errors, str):
+        errors = [errors]
+    return "\n".join(f"• {error}" for error in errors)
+
+
+class FormScreen(Screen):
+    """表单编辑屏幕
+
+    Args:
+        on_save: on_save(表单中显示的字段的取值) 返回 None 表示保存成功(关闭屏幕),
+                 或返回错误说明(字符串或列表)
+        description: 表单上方的说明
+    """
+
+    BINDINGS = [
+        Binding('escape', 'app.pop_screen', '返回'),
+        Binding('ctrl+s', 'save', '保存'),
+    ]
+    SAVE_LABEL = "保存到草稿"
+
+    def __init__(self, title, fields, values=None, on_save=None, description='', form_ctx=None):
+        super().__init__()
+        self.title_text = title
+        self.fields = fields
+        self.initial = values
+        self.on_save = on_save
+        self.description = description
+        self.form_ctx = form_ctx or FormContext()
+
+    def compose(self):
+        yield Header()
+        yield Static(self.title_text, classes='screen-title')
+        if self.description:
+            yield Static(self.description, classes='hint', markup=False)
+        yield FormView(self.fields, self.form_ctx, values=self.initial, id='form')
+        yield Static('', id='form-errors', classes='form-error', markup=False)
+        with Horizontal(classes='buttons'):
+            yield from self.extra_buttons()
+            yield Button(self.SAVE_LABEL, variant='primary', id='save')
+            yield Button("取消", id='cancel')
+        yield Footer()
+
+    def extra_buttons(self):
+        return ()
+
+    def on_mount(self):
+        self.query_one('#form-errors').display = False
+
+    @property
+    def form(self):
+        return self.query_one('#form', FormView)
+
+    @on(Button.Pressed, '#save')
+    def _save_pressed(self):
+        self.action_save()
+
+    @on(Button.Pressed, '#cancel')
+    def _cancel_pressed(self):
+        self.app.pop_screen()
+
+    def show_errors(self, errors):
+        label = self.query_one('#form-errors', Static)
+        label.update(error_text(errors) if errors else '')
+        label.display = bool(errors)
+
+    def collect(self):
+        """校验表单, 通过时返回显示中的字段的取值, 否则返回 None"""
+        errors = self.form.validate_all()
+        if errors:
+            self.show_errors("表单中有错误, 请按提示修改")
+            return None
+        self.show_errors(None)
+        return self.form.visible_values()
+
+    def action_save(self):
+        values = self.collect()
+        if values is None:
+            return
+        errors = self.on_save(values) if self.on_save else None
+        if errors:
+            self.show_errors(errors)
+            return
+        self.app.pop_screen()
+        self.app.notify("已保存到草稿, 在「配置模块」中按 a 应用修改")
+
+
+class YamlEditScreen(Screen):
+    """YAML 文本编辑屏幕
+
+    Args:
+        on_save: on_save(解析出的数据, ruamel 结构, 保留注释) 返回 None 表示保存成功, 或返回错误说明
+    """
+
+    BINDINGS = [
+        Binding('escape', 'app.pop_screen', '返回'),
+        Binding('ctrl+s', 'save', '保存'),
+    ]
+
+    def __init__(self, title, text, on_save, description=''):
+        super().__init__()
+        self.title_text = title
+        self.text = text
+        self.on_save = on_save
+        self.description = description
+
+    def compose(self):
+        yield Header()
+        yield Static(self.title_text, classes='screen-title')
+        yield Static(self.description or "直接编辑 YAML, Ctrl+S 保存到草稿; 以 # 开头的行是注释", classes='hint',
+                     markup=False)
+        yield TextArea(self.text, id='editor', show_line_numbers=True, tab_behavior='indent')
+        yield Static('', id='yaml-errors', classes='form-error', markup=False)
+        with Horizontal(classes='buttons'):
+            yield Button("保存到草稿", variant='primary', id='save')
+            yield Button("取消", id='cancel')
+        yield Footer()
+
+    def on_mount(self):
+        self.query_one('#yaml-errors').display = False
+        self.query_one('#editor', TextArea).focus()
+
+    @on(Button.Pressed, '#save')
+    def _save_pressed(self):
+        self.action_save()
+
+    @on(Button.Pressed, '#cancel')
+    def _cancel_pressed(self):
+        self.app.pop_screen()
+
+    def show_errors(self, errors):
+        label = self.query_one('#yaml-errors', Static)
+        label.update(Text(error_text(errors)) if errors else '')
+        label.display = bool(errors)
+
+    def action_save(self):
+        text = self.query_one('#editor', TextArea).text
+        try:
+            data = yamlio.loads(text)
+        except ConfigError as e:
+            self.show_errors(f"YAML 格式错误: {e}")
+            return
+        errors = self.on_save(data)
+        if errors:
+            self.show_errors(errors)
+            return
+        self.app.pop_screen()
+        self.app.notify("已保存到草稿, 在「配置模块」中按 a 应用修改")

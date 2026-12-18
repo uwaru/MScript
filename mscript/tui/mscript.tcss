@@ -1,0 +1,175 @@
+Screen {
+    background: $surface;
+}
+
+.screen-title {
+    height: auto;
+    padding: 0 1;
+    text-style: bold;
+    color: $accent;
+}
+
+.panel {
+    height: auto;
+    border: round $primary;
+    padding: 0 1;
+}
+
+.hint {
+    height: auto;
+    padding: 0 1;
+    color: $text-muted;
+}
+
+#nodes, #protocols, #items, #rules, #keys, #backups, #modules {
+    height: 1fr;
+}
+
+.buttons {
+    height: auto;
+    padding: 0 1;
+    align-horizontal: right;
+}
+
+.buttons Button {
+    margin-left: 1;
+}
+
+/* 表单 */
+
+FormView {
+    height: 1fr;
+    padding: 0 1;
+}
+
+.form-section {
+    height: auto;
+    margin-top: 1;
+    border-bottom: solid $primary;
+    text-style: bold;
+    color: $accent;
+}
+
+.form-row {
+    height: auto;
+    margin-top: 1;
+}
+
+.form-line {
+    height: auto;
+}
+
+.form-label {
+    width: 26;
+    padding: 0 1;
+}
+
+.form-line Input, .form-line Select, .form-line SelectionList {
+    width: 1fr;
+}
+
+.form-line SelectionList {
+    height: auto;
+    max-height: 12;
+}
+
+.form-line Input {
+    background: $boost;
+}
+
+.form-help {
+    height: auto;
+    padding-left: 27;
+    color: $text-muted;
+}
+
+.form-error {
+    height: auto;
+    padding-left: 27;
+    color: $error;
+}
+
+/* 进度与日志 */
+
+#log, #output-box, #diff-box {
+    height: 1fr;
+    border: round $primary;
+}
+
+#editor {
+    height: 1fr;
+}
+
+/* 对话框 */
+
+ConfirmDialog, InputDialog, DeployConfirmDialog, UninstallDialog, ChoiceDialog, ImportDialog {
+    align: center middle;
+}
+
+.dialog {
+    width: 72;
+    max-width: 95%;
+    height: auto;
+    max-height: 90%;
+    border: thick $primary;
+    background: $panel;
+    padding: 1 2;
+}
+
+.dialog-wide {
+    width: 100;
+}
+
+.dialog-title {
+    margin-bottom: 1;
+    text-style: bold;
+}
+
+.dialog-body {
+    height: auto;
+    margin-bottom: 1;
+}
+
+.dialog-scroll {
+    height: auto;
+    max-height: 28;
+}
+
+.warning {
+    height: auto;
+    color: $warning;
+}
+
+/* 节点详情 */
+
+#tabs, #tabs > ContentSwitcher, #tabs TabPane {
+    height: 1fr;
+}
+
+#tabs TabPane {
+    padding: 0 1;
+}
+
+.uri {
+    height: auto;
+    margin-top: 1;
+}
+
+.qr {
+    width: auto;
+    height: auto;
+    margin: 1 0;
+}
+
+#choices {
+    height: auto;
+    max-height: 20;
+}
+
+.paste {
+    height: 10;
+}
+
+#form-errors, #yaml-errors {
+    padding-left: 1;
+}

@@ -2,7 +2,7 @@
 
 <div align="center">
 
-**一键部署多种代理协议的自动化脚本**
+**一键部署多种代理协议的终端界面工具**
 
 </div>
 
@@ -10,19 +10,24 @@
 
 ## 📖 简介
 
-MScript 是一个基于 [Mihomo](https://github.com/MetaCubeX/mihomo) 的服务端多协议部署管理工具，提供友好的交互式界面，支持一键部署和管理 13 种代理协议。所有协议都以 Mihomo listener 的形式运行，可以同时部署多个；安装完成后直接输出可导入客户端的配置。无需复杂配置，适合新手和进阶用户。
+MScript 是一个基于 [Mihomo](https://github.com/MetaCubeX/mihomo) 的服务端多协议部署管理工具，提供终端图形界面(TUI)，支持一键部署和管理 13 种代理协议。所有协议都以 Mihomo listener 的形式运行，可以同时部署多个；部署完成后直接给出可导入客户端的配置、分享链接和二维码。无需复杂配置，适合新手和进阶用户。
 
 ## ✨ 功能特性
 
 - 🚀 **一键部署** - 自动下载 Mihomo、申请证书、生成密钥和配置
+- 🖥️ **终端图形界面** - 方向键/鼠标操作，表单根据所选协议和选项自动显示需要填写的内容，输入错误即时提示
 - ⚒️ **部署方式"双料特工"** - Systemd 和 Docker 双模式
-- 🔧 **多协议支持** - 支持 13 种主流代理协议，可同时部署多个
+- 🔧 **多协议支持** - 支持 13 种主流代理协议，可同时部署多个，同一协议也可以部署多个节点
 - 🎯 **多种安全模式** - TLS(可选 ECH)、Reality、ShadowTLS v3 / JLS / Restls 伪装任你选择
 - 🚚 **多种传输层** - WebSocket / gRPC / XHTTP，可套 CDN
 - 🔒 **证书管理** - 自动申请和续期 SSL 证书，按域名分开存放
-- 📊 **服务管理** - 内置服务状态、重启、日志查看，自动识别 Systemd / Docker 部署
-- 🎨 **友好界面** - 清晰的菜单和详细的提示信息，进阶功能均为可选项、默认关闭
-- 📋 **多格式输出** - YAML、Compact、URI(分享链接) 三种配置格式
+- 📋 **节点详情** - 随时查看每个节点的 YAML、Compact、分享链接和二维码，一键复制
+- 🔀 **服务端分流** - 出站代理(WARP 等，支持分享链接/订阅导入)、代理集合、代理组、规则集合(Geo / SukkaW 预设)、规则与子规则编辑；分流向导选好规则集合和出站即可生成规则
+- 🧩 **其它模块** - DNS(fake-ip / redir-host 模板)、常规设置、TUN、嗅探，以及任意顶层配置的 YAML 编辑
+- 📦 **客户端配置** - 用已部署的节点一键生成可直接导入的完整客户端配置(代理组、分流规则、DNS、TUN)
+- ✅ **先校验再应用** - 修改先进入草稿，预览差异、`mihomo -t` 校验通过后才写入，支持热重载和从备份撤销
+- 💾 **配置安全** - 修改 `config.yaml` 时保留其中的注释和手写内容，每次修改前自动备份
+- 📊 **服务管理** - 运行状态、重启、实时日志、卸载，自动识别 Systemd / Docker 部署
 
 ## 🌐 支持协议
 
@@ -46,7 +51,7 @@ MScript 是一个基于 [Mihomo](https://github.com/MetaCubeX/mihomo) 的服务�
 
 ¹ TLS 伪装：ShadowTLS v3 / JLS / Restls，借用真实网站的 TLS 握手，无需域名和证书。
 
-² 分享链接只在常见格式能表达的模式下输出(如 Vless 的 TLS/Reality、ShadowSocks 的直连/simple-obfs)。ECH、TLS 伪装等进阶参数只包含在 YAML 配置中，所有协议都会输出 YAML 和 Compact 格式。
+² 分享链接只在常见格式能表达的模式下输出(如 Vless 的 TLS/Reality、ShadowSocks 的直连/simple-obfs)。ECH、TLS 伪装等进阶参数只包含在 YAML 配置中，所有协议都会给出 YAML 和 Compact 格式。
 
 **客户端要求**：新协议和新功能(ECH、XHTTP、JLS、Restls、Sudoku、ShadowQUIC、TrustTunnel、Snell v6 等)需要客户端使用较新版本的 Mihomo 内核，推荐直接导入 YAML 配置。
 
@@ -54,11 +59,12 @@ MScript 是一个基于 [Mihomo](https://github.com/MetaCubeX/mihomo) 的服务�
 
 ### 系统要求
 
-- **操作系统**：Ubuntu 20.04+、Debian 10+、Rocky / AlmaLinux 9+、Fedora、Arch Linux、Alpine Linux
-- **Python**：3.7 或更高版本(Ubuntu 18.04、CentOS 7、RHEL 8 系自带的 Python 3.6 无法运行，需要先自行安装更新的 Python)
+- **操作系统**：Linux，如 Ubuntu 20.04+、Debian 10+、Rocky / AlmaLinux 9+、Fedora、Arch Linux、Alpine Linux
+- **Python**：不需要预先安装。安装脚本会用 [uv](https://github.com/astral-sh/uv) 下载 Python 3.12，放在脚本目录中，不影响系统自带的 Python
 - **权限**：Root 用户权限
-- **架构**：x86_64、ARM64、ARMv7、ARMv6
-- **网络**：能够访问 GitHub 和证书颁发机构(Let's Encrypt)；Docker 部署还需要能拉取 Docker 镜像
+- **架构**：x86_64、ARM64、ARMv7
+- **终端**：支持 UTF-8 的 SSH 终端(如 Windows Terminal、iTerm2、Xshell、FinalShell)。VPS 网页上的 VNC 控制台可能显示不正常
+- **网络**：能够访问 GitHub、PyPI 和证书颁发机构(Let's Encrypt)；Docker 部署还需要能拉取 Docker 镜像
 
 ### 一键安装
 
@@ -68,23 +74,21 @@ MScript 是一个基于 [Mihomo](https://github.com/MetaCubeX/mihomo) 的服务�
 cd ~ && wget https://github.com/uwaru/MScript/archive/refs/heads/main.zip && unzip main.zip && cd MScript-main
 ```
 
-2. 安装依赖(会创建 Python 虚拟环境 `mscript-env`)
+2. 安装依赖：安装系统依赖(curl、openssl、socat、cron 等)，并在脚本目录下创建 Python 3.12 虚拟环境 `mscript-env`
 
 ```bash
 bash install_dependencies.sh
 ```
 
-3. 运行主程序(以后每次使用都通过 `run.sh` 启动，它会自动激活虚拟环境)
+3. 启动程序(以后每次使用都通过 `run.sh` 启动)
 
 ```bash
 bash run.sh
 ```
 
-**注意：若要选择使用自签证书，请在一开始的输入域名处输入服务器 IP。若有自签任意域名证书需求，请在最后导入客户端配置后自行将服务器地址从你自签的域名改为 IP，并在 SNI 处填写你之前输入的域名。**
-
 ### 更新脚本
 
-删除旧的脚本目录后重新下载即可。已部署的协议、配置和证书都保存在 `/root/.config/mihomo`，不会受影响。
+删除旧的脚本目录后重新下载即可。已部署的协议、配置、证书、节点记录和配置备份都保存在 `/root/.config/mihomo`，不会受影响。
 
 ```bash
 cd ~ && rm -rf MScript-main main.zip
@@ -98,9 +102,9 @@ wget https://github.com/uwaru/MScript/archive/refs/heads/main.zip && unzip main.
 
 ### 升级 Mihomo 内核
 
-检测到本机已安装 Mihomo 时，脚本不会自动升级它。新协议需要 Mihomo v1.19.35 及以上，可以用 `mihomo -v` 查看当前版本。
+检测到本机已安装 Mihomo 时，脚本不会自动升级它。新协议需要 Mihomo v1.19.35 及以上，可以用 `mihomo -v` 查看当前版本(首页也会显示)。
 
-**Systemd 部署**：删除旧程序后，在脚本中重新安装任意一个已部署的协议，脚本会自动下载最新版并重启服务：
+**Systemd 部署**：删除旧程序后，在程序中重新部署任意一个节点(节点名称不变即为替换)，会自动下载最新版并重启服务：
 
 ```bash
 rm -f /usr/local/bin/mihomo
@@ -114,149 +118,134 @@ cd /root/.config/mihomo && docker compose pull && docker compose up -d
 
 ## 手动安装依赖
 
-如果一键安装失败，可以手动安装。Python 包(`sh`、`pyyaml`)统一安装在虚拟环境中，见最后的「创建虚拟环境」。
+如果一键安装失败，可以手动安装。
 
-### Ubuntu/Debian 系统
-
-```bash
-# 更新软件源
-apt update
-
-# 安装系统依赖
-apt install -y curl wget gzip openssl uuid-runtime socat git unzip python3 python3-pip
-
-# 安装 Python 虚拟环境支持（重要！）
-apt install -y python3-venv
-```
-
-### CentOS/RHEL 系统
+### 系统依赖
 
 ```bash
-# 安装系统依赖(RHEL 9 系; 8 系请先安装 python39 等 3.7 以上版本)
-dnf install -y curl wget gzip openssl util-linux socat git unzip tar python3 python3-pip
+# Ubuntu/Debian
+apt update && apt install -y curl openssl socat tar ca-certificates cron
 
-# 如果 python3 -m venv 不可用，安装 virtualenv
-dnf install -y python3-virtualenv
+# CentOS/RHEL/Rocky/AlmaLinux/Fedora
+dnf install -y curl openssl socat tar ca-certificates cronie
+
+# Arch Linux
+pacman -Syu --noconfirm --needed curl openssl socat tar ca-certificates cronie
+
+# Alpine Linux
+apk add --no-cache curl openssl socat tar ca-certificates
 ```
 
-### Fedora 系统
-
-```bash
-# 更新系统
-dnf upgrade -y
-
-# 安装系统依赖
-dnf install -y curl wget gzip openssl util-linux socat git unzip python3 python3-pip
-```
-
-### Arch Linux 系统
-
-```bash
-# 同步并更新系统
-pacman -Syu --noconfirm
-
-# 安装系统依赖(Arch 的 Python 已包含 venv 模块)
-pacman -S --noconfirm curl wget gzip openssl util-linux socat git unzip python python-pip
-```
-
-### Alpine Linux 系统
-
-```bash
-# 更新软件源
-apk update
-
-# 安装系统依赖(Alpine 的 Python3 已包含 venv 模块)
-apk add --no-cache curl wget gzip openssl util-linux socat git unzip python3 py3-pip
-```
-
-### 验证安装
-
-```bash
-# 检查 Python 版本（需要 3.7+）
-python3 --version
-
-# 检查 venv 模块是否可用
-python3 -m venv --help
-
-# 检查其他工具
-curl --version
-git --version
-uuidgen --version
-```
-
-### 创建虚拟环境（在 MScript-main 目录中）
+### Python 虚拟环境(在 MScript-main 目录中)
 
 ```bash
 cd ~/MScript-main
 
-# 创建虚拟环境
-python3 -m venv mscript-env
+# 安装 uv 到脚本目录下的 .uv/bin
+curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=$PWD/.uv/bin UV_NO_MODIFY_PATH=1 sh
 
-# 激活虚拟环境
-source mscript-env/bin/activate
-
-# 在虚拟环境中安装 Python 包
-pip install sh pyyaml
-
-# 退出虚拟环境
-deactivate
+# 创建 Python 3.12 虚拟环境并安装依赖
+export UV_PYTHON_INSTALL_DIR=$PWD/.uv/python UV_CACHE_DIR=$PWD/.uv/cache
+.uv/bin/uv venv --python 3.12 mscript-env
+.uv/bin/uv pip install --python mscript-env/bin/python -r requirements.txt
 ```
 
 ## 📚 使用说明
 
-### 使用流程
+### 首页
 
-1. **启动程序**
+启动后进入首页，上方是服务状态(部署方式、是否运行、Mihomo 版本)，下方是已部署的节点列表(名称、协议、端口、安全层、是否保存了客户端配置)。
 
-   ```bash
-   bash run.sh
-   ```
+| 按键 | 功能 |
+| ---- | ---- |
+| `n` | 部署节点 |
+| `↑` `↓` + `Enter` | 查看节点详情 |
+| `d` | 删除选中的节点 |
+| `m` | 配置模块(分流、出站代理、代理组、规则、DNS、客户端配置等) |
+| `s` | 服务管理 |
+| `l` | 实时日志 |
+| `r` | 刷新 |
+| `q` | 退出 |
 
-2. **主菜单**
+屏幕底部会显示当前页面可用的按键，也可以直接用鼠标点击。
 
-   - `1` - 安装协议
-   - `2` - 卸载 Mihomo 及删除相关配置文件
-   - `3` - 查看服务状态
-   - `4` - 重启服务
-   - `5` - 查看日志
-   - `6` - 查看/删除已部署的协议
-   - `0` - 退出程序
+### 部署节点
 
-3. **选择协议**
-
-   | 编号 | 协议             | 编号 | 协议        |
-   | ---- | ---------------- | ---- | ----------- |
-   | 1    | AnyTLS           | 8    | Shadowsocks |
-   | 2    | Vless            | 9    | VMess       |
-   | 3    | Mieru            | 10   | Snell       |
-   | 4    | TUIC V5          | 11   | Sudoku      |
-   | 5    | Hysteria2        | 12   | ShadowQUIC  |
-   | 6    | Trojan           | 13   | TrustTunnel |
-   | 7    | VLESS Encryption |      |             |
-
-4. **配置参数**(不同协议会略有差异，带「默认」的选项直接回车即可)
-
-   - **部署方式**：Systemd 或 Docker
-   - **安全模式**：TLS / Reality / TLS 伪装 / 无 TLS(视协议而定)
-   - **域名、证书、邮箱**：TLS 模式需要；可选启用 ECH
+1. **选择协议**：13 种协议，见[支持协议](#-支持协议)
+2. **填写表单**：只显示当前选项需要填写的内容(例如选择 Reality 后不再显示证书相关项)，带「默认」值的项可以不改
+   - **基本设置**：部署方式(Systemd / Docker)、节点名称、端口(默认是未被占用的随机端口)
+   - **安全层**：TLS / Reality / TLS 伪装 / 无 TLS(视协议而定)；TLS 需要域名、证书类型和邮箱，可选 ECH
    - **传输层**：TCP / WebSocket / gRPC / XHTTP(视协议而定)
    - **多路复用**：可选 sing-mux 和 TCP Brutal
-   - **端口**：留空随机生成
-   - **密码/UUID**：留空自动生成
+   - **协议参数**：密码/UUID 等留空自动生成
+3. **确认**：点「部署」后会检查运行环境、生成密钥，然后显示完整配置供确认；确认前不会修改任何配置
+4. **部署**：申请或生成证书、写入配置、启动服务，过程显示在日志中
+5. **查看节点**：部署完成后进入节点详情，获取客户端配置
 
-5. **获取配置**
+**注意：若要使用自签证书，请在「域名」中填写服务器 IP。若有自签任意域名证书需求，请在导入客户端配置后自行将服务器地址从你自签的域名改为 IP，并在 SNI 处填写你之前输入的域名。**
 
-   - 安装完成后会显示 YAML、Compact 和分享链接(支持的协议)三种格式的客户端配置
-   - 复制到客户端即可使用
+### 节点详情
+
+| 页签 | 内容 |
+| ---- | ---- |
+| 概要 | 节点参数、服务器地址、部署时间；防火墙放行命令、服务管理命令、证书位置 |
+| 客户端 YAML | 可以直接放进客户端配置的 proxies |
+| Compact | 单行格式 |
+| 分享链接 / 二维码 | 支持分享链接的协议，手机客户端可以直接扫码 |
+| Surge 格式 | 仅 Snell v4/v5 |
+| 服务端配置 | 这个节点在 `config.yaml` 中的 listener |
+
+| 按键 | 功能 |
+| ---- | ---- |
+| `y` / `c` / `u` | 复制 YAML / Compact / 分享链接 |
+| `g` | 服务器公网 IP 变化后，用新的地址重新生成客户端配置 |
+| `d` | 删除节点 |
+| `Esc` | 返回 |
+
+复制使用终端的 OSC 52 功能，需要终端支持(Windows Terminal、iTerm2、kitty 等)；不支持时可以按住 `Shift` 用鼠标选择文本复制。
+
+### 配置模块(分流、出站、DNS 等)
+
+在首页按 `m` 进入「配置模块」，可以编辑 `config.yaml` 中 listener 以外的部分。所有修改先保存在**草稿**中，确认后统一写入：
+
+1. 在各模块中修改(可以连续修改多个模块)，「配置模块」页面会提示有未应用的修改
+2. 按 `a` 预览差异：显示修改前后 `config.yaml` 的逐行对比
+3. 自动用 `mihomo -t` 校验修改后的配置(Docker 部署时用 Mihomo 镜像校验)；校验失败不能写入
+4. 写入 `config.yaml`(写入前自动备份)并重新加载：设置了外部控制器的 Systemd 部署直接热重载，否则重启服务
+5. 不满意可以在「备份与撤销」中恢复到任意一次修改之前；按 `x` 放弃草稿中未应用的修改
+
+| 模块 | 说明 |
+| ---- | ---- |
+| 分流向导 | 选择规则集合(预设或自定义) → 选择出站(已有的代理组/代理、DIRECT、REJECT，或新建代理组) → 自动生成 `rule-providers` 和 `rules`；可以只对指定的入站节点生效(`IN-NAME`) |
+| 出站代理 | 服务器访问目标网站时使用的出站，如 Cloudflare WARP、其它服务器；可以粘贴分享链接、base64 订阅内容、YAML 导入，或填写订阅地址一次性导入；也可以从模板(WireGuard/WARP、SOCKS5、HTTP、SS、VLESS Reality 等)新建 |
+| 代理集合 | `proxy-providers`：订阅地址或本地文件，可设置筛选和健康检查 |
+| 代理组 | `select` / `url-test` / `fallback` / `load-balance`，成员按选择的先后排序 |
+| 规则集合 | 预设 50 多个常用规则集：[MetaCubeX meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat) 的 GeoSite / GeoIP(mrs 格式)和 [SukkaW](https://ruleset.skk.moe) 的规则集；也可以自定义地址、本地文件或直接写规则(inline) |
+| 规则 | 列出所有规则并逐条检查(格式、引用的出站和规则集合是否存在、MATCH 之后不会生效的规则、重复规则)；用表单或文本新增、修改、删除、调整顺序 |
+| 子规则 | `sub-rules`，在主规则中用 `SUB-RULE,(条件),子规则名` 进入 |
+| 常规设置 | 运行模式、日志等级、IPv6、外部控制器(热重载需要)、Geo 数据等 |
+| DNS | 表单编辑，或套用 redir-host / fake-ip 模板(境外或国内 DNS) |
+| TUN / 嗅探 | 表单编辑 |
+| 其它模块 | 用 YAML 编辑任意顶层配置，如 `hosts`、`tunnels`、`ntp` |
+| 客户端配置 | 用已部署节点的客户端配置生成**完整的客户端配置**(代理组、分流规则、DNS、TUN、嗅探)，保存到 `/root/.config/mihomo/mscript/exports/` 或复制，可以直接导入 Clash Verge Rev、Mihomo Party、FlClash 等 mihomo 客户端 |
+| 备份与撤销 | 查看每份备份与当前配置的差异，恢复到任意一份 |
+
+各列表页面的常用按键：`a` 新增、`e`/`Enter` 编辑、`y` 以 YAML 编辑、`d` 删除(同时清理代理组和规则中对它的引用，删除前会列出)、`[` `]` 调整顺序；改名时规则和代理组中的引用会一起修改。
+
+分流示例：服务器访问 OpenAI、Claude 等 AI 服务时走 WARP
+
+1. 「出站代理」→ `a` → 选择 WireGuard / WARP 模板，填写 wgcf 生成的私钥和地址
+2. 「分流向导」→ 预设规则集合选择 `geosite-openai`、`geosite-anthropic`(或 `geosite-category-ai-!cn`)→ 出站选择「新建代理组」，名称 `AI`，成员选择 `WARP`、`DIRECT` → 预览并生成
+3. 回到「配置模块」按 `a`，确认差异和校验结果后写入
 
 ### 多协议共存
 
 多个协议可以同时部署在同一个 Mihomo 上：
 
-- 每装一个协议，会在 `config.yaml` 中新增一条 listener；重装同一协议只替换它自己那条，其它协议不受影响
-- 端口与已部署的协议冲突时会提示换一个；TCP 协议与 UDP 协议(如 Vless 与 Hysteria2)可以共用同一个端口号
+- 每部署一个节点，会在 `config.yaml` 中新增一条 listener。节点名称默认是协议的固定名称，再次部署同一协议时替换原来那条；修改节点名称即可让同一协议部署多个节点
+- 端口与已部署的节点冲突时会在表单中提示；TCP 协议与 UDP 协议(如 Vless 与 Hysteria2)可以共用同一个端口号
 - 不同协议可以使用不同的域名和证书，证书按域名分开存放
-- 主菜单 `6` 可以查看已部署的协议，并删除不需要的协议
+- `config.yaml` 中其它内容(手写的配置、注释)保持不变，每次修改前备份到 `/root/.config/mihomo/mscript/backups/`(保留最近 20 份)
 
 ### 安全模式
 
@@ -265,7 +254,7 @@ deactivate
 - ✅ 使用真实域名和 SSL 证书，兼容性好
 - ✅ 可选启用 ECH(Encrypted Client Hello)，加密握手中的真实域名
 - ⚠️ 需要域名并解析到服务器
-- ⚠️ 申请正式证书需要开放 80 端口(证书验证)
+- ⚠️ 申请正式证书需要开放 80 端口(证书验证)，申请期间会临时停止 Mihomo
 
 #### Reality 模式
 
@@ -290,7 +279,7 @@ deactivate
 #### 正式证书 (推荐)
 
 - 使用 acme.sh 自动申请 Let's Encrypt 证书
-- 自动续期，续期后自动重启 Mihomo 加载新证书
+- 自动续期(依赖 cron)，续期后自动重启 Mihomo 加载新证书
 - 客户端无需额外配置
 
 #### 自签证书
@@ -314,17 +303,17 @@ deactivate
 
 ### 可选功能
 
-以下功能在安装过程中逐项询问，默认都是关闭的：
+以下功能在部署表单中设置，默认都是关闭的：
 
 - **ECH**：TLS 模式下可选。外层 SNI 是明文可见的域名(默认 `cloudflare-ech.com`)，真实域名被加密在内层；客户端配置会自动带上 `ech-opts`
 - **多路复用(sing-mux)**：Vless(未启用 Vision 流控时)、Trojan、VMess、ShadowSocks、Vless Encryption 可选
-- **TCP Brutal**：在多路复用的基础上按设定带宽强行发送，适合丢包严重的线路。⚠️ 需要服务器安装 [tcp-brutal](https://github.com/apernet/tcp-brutal) 内核模块，未安装时客户端将无法连接
+- **TCP Brutal**：在多路复用的基础上按设定带宽强行发送，适合丢包严重的线路。⚠️ 需要服务器安装 [tcp-brutal](https://github.com/apernet/tcp-brutal) 内核模块，未安装时客户端将无法连接(部署前的确认页会提示)
 - **bbr-profile**：TUIC、Hysteria2、ShadowQUIC、TrustTunnel 可选 BBR 激进程度(standard / conservative / aggressive)
 - **Hysteria2**：Salamander 混淆；不启用混淆时可设置 HTTP/3 伪装站(反向代理一个网站或本地静态目录)；可选忽略客户端带宽
 - **AnyTLS**：可从文件读取自定义 padding-scheme，由服务端下发给客户端
 - **Mieru**：可设置 traffic-pattern(服务端与客户端需一致)、强制 user hint、客户端多路复用级别
 - **ShadowSocks**：多用户(2022 方法下客户端密码为 `服务器PSK:用户PSK`)；simple-obfs、ShadowTLS v3、JLS、Restls、KCP 传输
-- **Snell**：v4/v5/v6；v4/v5 额外输出 Surge 配置行
+- **Snell**：v4/v5/v6；v4/v5 额外给出 Surge 配置行
 
 ### 密钥生成
 
@@ -332,7 +321,7 @@ Reality、Vless Encryption、ECH、Sudoku 的密钥通过 `mihomo generate` 生�
 
 ## 🔧 服务管理
 
-主菜单的「查看服务状态」「重启服务」「查看日志」会自动识别部署方式，也可以直接使用以下命令。
+首页按 `s` 进入服务管理页面，可以查看运行状态、重启服务、查看实时日志(首页按 `l` 也可以)和卸载，自动识别部署方式。也可以直接使用以下命令。
 
 ### Systemd 部署
 
@@ -374,13 +363,18 @@ Docker 部署使用 `metacubex/mihomo:latest` 镜像，以 host 网络模式运�
 - **配置文件**：`/root/.config/mihomo/config.yaml`
 - **证书文件**：`/root/.config/mihomo/certs/<域名>.crt`(按域名分开存放)
 - **私钥文件**：`/root/.config/mihomo/certs/<域名>.key`
+- **节点记录**：`/root/.config/mihomo/mscript/state.yaml`(每个节点的部署参数和客户端配置)
+- **配置备份**：`/root/.config/mihomo/mscript/backups/`
+- **导出的客户端配置**：`/root/.config/mihomo/mscript/exports/`
+- **规则集合和代理集合的缓存**：`/root/.config/mihomo/rules/`、`/root/.config/mihomo/proxy_providers/`(Mihomo 下载)
 - **Mihomo 程序**(Systemd 部署)：`/usr/local/bin/mihomo`
 - **服务文件**(Systemd 部署)：`/etc/systemd/system/mihomo.service`
 - **Compose 文件**(Docker 部署)：`/root/.config/mihomo/docker-compose.yml`
+- **Python 环境**：脚本目录下的 `mscript-env/`(虚拟环境)和 `.uv/`(uv 和 Python 3.12)
 
 ### 防火墙设置
 
-安装完成后脚本会提示需要开放的端口和协议(TCP/UDP)。
+节点详情的「概要」页会列出需要开放的端口和协议(TCP/UDP)及对应命令。
 
 ```bash
 # Ubuntu/Debian
@@ -395,7 +389,7 @@ sudo firewall-cmd --reload
 
 ## 🎯 配置示例
 
-以下为脚本输出的客户端配置示例(已替换为示例值)。
+以下为程序给出的客户端配置示例(已替换为示例值)。
 
 ### Vless Reality 配置
 
@@ -456,7 +450,7 @@ sudo firewall-cmd --reload
 
 <details> <summary><b>Q: 证书申请失败怎么办?</b></summary>
 
-A: 请检查:
+A: 部署日志中会显示 acme.sh 的输出，请检查:
 
 1. 域名是否正确解析到服务器 IP
 2. 防火墙是否开放了 80 端口
@@ -484,18 +478,21 @@ A:
 
 </details> <details> <summary><b>Q: 如何更换端口?</b></summary>
 
-A:
+A: 在程序中重新部署该节点：节点名称保持不变，填写新的端口，部署后原来的节点会被替换。之后更新防火墙规则，并在节点详情中复制新的客户端配置。
 
-1. 编辑配置文件: `nano /root/.config/mihomo/config.yaml`
-2. 修改对应 listener 的 `port` 字段
-3. 重启服务: 主菜单 `4`，或 `systemctl restart mihomo` / `docker restart mihomo`
-4. 更新防火墙规则，并修改客户端配置中的端口
+也可以手动编辑 `/root/.config/mihomo/config.yaml` 中对应 listener 的 `port` 字段，然后在服务管理中重启服务；这种方式不会更新节点详情中保存的客户端配置。
 
-也可以在脚本中重新安装该协议，输入新的端口。
+</details> <details> <summary><b>Q: 复制按键没有反应?</b></summary>
+
+A: 复制使用终端的 OSC 52 功能，需要终端支持(Windows Terminal、iTerm2、kitty、WezTerm 等)；在 tmux 中需要开启 `set -g set-clipboard on`。不支持时可以按住 `Shift` 用鼠标选择文本复制，或者扫描二维码。
+
+</details> <details> <summary><b>Q: 界面显示乱码或错位?</b></summary>
+
+A: 请使用支持 UTF-8 的 SSH 终端，并确认服务器的语言环境是 UTF-8(如 `export LANG=C.UTF-8`)。VPS 网页上的 VNC 控制台通常无法正常显示。
 
 </details> <details> <summary><b>Q: 服务无法启动怎么办?</b></summary>
 
-A: 查看日志排查:
+A: 在服务管理中查看实时日志，或执行:
 
 ```bash
 journalctl -u mihomo -n 50
@@ -506,7 +503,7 @@ Docker 部署使用 `docker logs --tail 50 mihomo`。
 常见原因:
 
 - 端口被占用
-- 配置文件格式错误
+- 配置文件格式错误(可以从 `/root/.config/mihomo/mscript/backups/` 恢复修改前的配置)
 - 证书文件不存在
 - Mihomo 版本过旧，不认识新协议的配置(见[升级 Mihomo 内核](#升级-mihomo-内核))
 
@@ -516,7 +513,7 @@ A: 新协议和新功能需要较新版本的 Mihomo 内核，请升级客户端
 
 </details> <details> <summary><b>Q: 启用 TCP Brutal 后客户端连不上?</b></summary>
 
-A: TCP Brutal 需要服务器安装 [tcp-brutal](https://github.com/apernet/tcp-brutal) 内核模块。可以先安装内核模块，或重新安装该协议并关闭 TCP Brutal(保留多路复用即可)。
+A: TCP Brutal 需要服务器安装 [tcp-brutal](https://github.com/apernet/tcp-brutal) 内核模块。可以先安装内核模块，或重新部署该节点并关闭 TCP Brutal(保留多路复用即可)。
 
 </details> <details> <summary><b>Q: 下载脚本时提示 Cannot write to 'main.zip'?</b></summary>
 
@@ -526,7 +523,7 @@ A: 当前终端所在的目录已经被删除(例如在其它终端删除了 MSc
 
 A:
 
-1. 使用脚本卸载功能(推荐，主菜单 `2`)
+1. 使用程序的卸载功能(推荐，服务管理页面按 `u`，输入 `yes` 确认)。可以选择同时删除 Docker 镜像，以及让 acme.sh 不再续期 MScript 申请的证书；acme.sh 中的其它证书不会被处理
 2. 或手动执行:
 
 Systemd 部署:
@@ -547,7 +544,7 @@ cd /root/.config/mihomo && docker compose down
 rm -rf /root/.config/mihomo
 ```
 
-3. 如需完全删除脚本文件，请在用户目录下运行如下命令
+3. 如需完全删除脚本文件(包括其中的 Python 环境)，请在用户目录下运行如下命令
 
 ```bash
 cd ~ && rm -rf MScript-main main.zip
@@ -558,12 +555,27 @@ cd ~ && rm -rf MScript-main main.zip
 ## 🔒 安全建议
 
 1. **定期更新** - 保持系统、脚本和 Mihomo 内核最新版本
-2. **强密码** - 使用复杂的密码/UUID(留空时脚本会随机生成)
+2. **强密码** - 使用复杂的密码/UUID(留空时程序会随机生成)
 3. **防火墙** - 只开放必要端口
 4. **监控日志** - 定期检查异常访问
-5. **备份配置** - 定期备份 `/root/.config/mihomo` 目录
+5. **备份配置** - 定期备份 `/root/.config/mihomo` 目录(其中的 `mscript/state.yaml` 含有密码和密钥)
 
 ## 📝 更新日志
+
+### v3.0.0 (2026-12-18)
+
+- 改为终端图形界面(TUI)：首页、部署向导、节点详情、服务管理与实时日志
+- 部署表单只显示当前选项需要填写的内容，输入错误即时提示；部署前展示完整配置供确认
+- 节点详情可随时查看 YAML、Compact、分享链接和二维码，一键复制；公网 IP 变化后可重新生成客户端配置
+- 同一协议可以部署多个节点(修改节点名称)
+- 修改 `config.yaml` 时保留注释和手写内容，每次修改前自动备份
+- 卸载时只处理 MScript 申请的证书，不再删除 acme.sh 中的其它证书
+- 新增「配置模块」：出站代理(分享链接/订阅导入、WARP 等模板)、代理集合、代理组、规则集合(Geo / SukkaW 预设)、规则与子规则编辑、分流向导
+- 新增 DNS(fake-ip / redir-host 模板)、常规设置、TUN、嗅探的表单编辑，以及任意顶层配置的 YAML 编辑
+- 新增客户端配置导出：用已部署的节点生成完整的客户端配置
+- 修改先进入草稿，预览差异、`mihomo -t` 校验后写入；支持外部控制器热重载，可以从备份撤销
+- 安装脚本改用 uv 提供 Python 3.12，不再依赖系统自带的 Python 版本；不再执行全系统升级
+- 移除原来的命令行菜单界面
 
 ### v2.1.0 (2026-12-17)
 
@@ -620,6 +632,8 @@ cd ~ && rm -rf MScript-main main.zip
 
 2. 本机已安装 Mihomo 时脚本不会自动升级内核，需要手动升级，见[升级 Mihomo 内核](#升级-mihomo-内核)。
 
+3. 在 v3.0.0 之前部署的节点没有保存客户端配置，节点详情中只能看到服务端配置；重新部署该节点后即可查看。
+
 ## 📄 开源协议
 
 本项目采用 MIT 协议 - 详见 [LICENSE](LICENSE) 文件
@@ -629,6 +643,8 @@ cd ~ && rm -rf MScript-main main.zip
 - [MetaCubeX/mihomo](https://github.com/MetaCubeX/mihomo) - 核心代理程序([文档](https://wiki.metacubex.one/))
 - [acmesh-official/acme.sh](https://github.com/acmesh-official/acme.sh) - SSL 证书管理
 - [Let's Encrypt](https://letsencrypt.org/) - 免费 SSL 证书
+- [Textual](https://github.com/Textualize/textual) - 终端界面框架
+- [astral-sh/uv](https://github.com/astral-sh/uv) - Python 环境管理
 - [Mihomo Scripts](https://github.com/iahfdoa/mihomo-scripts) - 本项目部分代码引用自该项目
 - [Claude ](https://claude.ai/)- 特别鸣谢！天下才共一石，Claude 独得 9.5 斗，我得 0.5 斗
 
@@ -640,14 +656,15 @@ cd ~ && rm -rf MScript-main main.zip
 
 v2.1.0 新增的协议和功能已使用 Mihomo v1.19.35 进行端到端测试(服务端配置加载、客户端连通)；Docker 部署和 acme.sh 正式证书流程尚未在真实服务器上完整测试，欢迎反馈问题。
 
+v3.0.0 的安装脚本和终端界面已在 Ubuntu 22.04.5 LTS 上实际运行验证，生成的节点配置与 v2.1.0 逐字一致；配置模块生成的配置尚未用真实的 Mihomo 实测，部署到真实服务器(systemd / Docker、acme.sh)的完整流程尚未实测，欢迎反馈问题。
+
 ## 📄 下一步计划
 
 1. 听取反馈，及时解决存在的 BUG。
-2. ~~进一步组织代码，将协议部署模块类目前共有的一些方法提升到基类里。~~ (v2.1.0 已完成)
-3. ~~通过转为使用 pyyaml 生成配置文件等操作使代码更易读且更便于维护。~~ (v2.0.0 已完成)
-4. ~~添加 shadowsocks 等协议的支持。~~ (v2.1.0 已完成)
-5. ~~添加对 Docker 部署的支持。~~ (v2.0.0 已完成)
-6. ......
+2. ~~改用终端图形界面(TUI)~~ (v3.0.0 已完成)
+3. ~~服务端分流：出站代理、代理组、规则集合(Geo / SukkaW 预设、自定义、手写)与规则编辑，选择分流到哪个代理组即可自动生成规则~~ (v3.0.0 已完成)
+4. ~~DNS、常规设置等其它模块的配置；生成完整的客户端配置~~ (v3.0.0 已完成)
+5. 客户端 Profile：在 MScript 中管理客户端自己的配置文件
 
 ## 📧 联系方式
 

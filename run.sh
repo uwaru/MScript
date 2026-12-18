@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
+# 启动 MScript 终端界面
 set -e
 
 cd "$(dirname "$0")"
 
-echo "🔑 激活虚拟环境..."
-source mscript-env/bin/activate
+if [ ! -x mscript-env/bin/python ]; then
+    echo "❌ 未找到虚拟环境 mscript-env, 请先运行: bash install_dependencies.sh"
+    exit 1
+fi
 
-echo "▶ 运行 MScript.py"
-python MScript.py
-
-echo "🚪 程序结束，退出虚拟环境"
-deactivate
+exec mscript-env/bin/python -m mscript "$@"
