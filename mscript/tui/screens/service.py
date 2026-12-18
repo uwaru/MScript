@@ -2,23 +2,65 @@
 
 from __future__ import annotations
 
+import re
+
 from rich.text import Text
 from textual import on, work
 from textual.binding import Binding
 from textual.containers import Horizontal, VerticalScroll
 from textual.screen import Screen
-from textual.widgets import Button, Footer, Header, RichLog, Static
+from textual.widgets import Button, Footer, Input, RichLog, Static
 from textual.worker import get_current_worker
 
 from ...core.errors import CommandError
 from ...system import service, uninstall
 from ..dialogs import ConfirmDialog, UninstallDialog
 from ..reporter import LogReporter
+from ..widgets import header
 from .common import back_to_dashboard
 from .dashboard import status_text
 
 
+LEVEL_PATTERN = re.compile(r'level=(\w+)|\b(DEBUG|INFO|WARN(?:ING)?|ERROR|FATAL)\b', re.IGNORECASE)
+LEVEL_STYLES = {'debug': '#64748B', 'info': '#38BDF8', 'warning': 'bold #FBBF24', 'error': 'bold #F87171',
+                'fatal': 'bold #F87171'}
+# mihomo 的连接日志: [TCP] 来源 --> 目标 match 规则 using 出站
+HIGHLIGHTS = (
+    (re.compile(r'\[(TCP|UDP)\]'), 'bold #A78BFA'),
+    (re.compile(r'-->'), '#64748B'),
+    (re.compile(r'(?<=--> )[^\s]+'), 'bold #E2E8F0'),
+    (re.compile(r'(?<=match )[^\s]+'), '#F472B6'),
+    (re.compile(r'(?<=using )[^\s]+'), 'bold #34D399'),
+    (re.compile(r'time="[^"]*"'), '#64748B'),
+)
+
+
+def log_level(line):
+    match = LEVEL_PATTERN.search(line)
+    if not match:
+        return None
+    level = (match.group(1) or match.group(2)).lower()
+    return 'warning' if level.startswith('warn') else level
+
+
+def log_line(line, query=''):
+    """一行日志着色: 等级、连接方向、规则和出站; query 高亮筛选关键字"""
+    text = Text(line)
+    level = log_level(line)
+    if level in ('warning', 'error', 'fatal'):
+        text.stylize(LEVEL_STYLES[level].replace('bold ', ''))
+    for match in LEVEL_PATTERN.finditer(line):
+        text.stylize(LEVEL_STYLES.get(log_level(match.group(0)) or '', ''), match.start(), match.end())
+    for pattern, style in HIGHLIGHTS:
+        for match in pattern.finditer(line):
+            text.stylize(style, match.start(), match.end())
+    if query:
+        text.highlight_words([query], style='bold #0B1120 on #FBBF24', case_sensitive=False)
+    return text
+
+
 class ServiceScreen(Screen):
+    SUB_TITLE = "服务管理"
     BINDINGS = [
         Binding('escape', 'app.pop_screen', '返回'),
         Binding('r', 'refresh', '刷新'),
@@ -32,7 +74,7 @@ class ServiceScreen(Screen):
         self.ctx = ctx
 
     def compose(self):
-        yield Header()
+        yield header()
         yield Static("服务管理", classes='screen-title')
         yield Static(id='info', classes='panel')
         with VerticalScroll(id='output-box'):
@@ -103,6 +145,7 @@ class ServiceScreen(Screen):
 
 
 class UninstallScreen(Screen):
+    SUB_TITLE = "卸载"
     BINDINGS = [Binding('escape', 'back', '返回')]
 
     def __init__(self, ctx, plan, choice):
@@ -113,7 +156,7 @@ class UninstallScreen(Screen):
         self.running = True
 
     def compose(self):
-        yield Header()
+        yield header()
         yield Static("卸载 Mihomo", classes='screen-title')
         yield Static("正在卸载...", id='state', classes='panel')
         yield RichLog(id='log', wrap=True, markup=False)
@@ -153,27 +196,41 @@ class UninstallScreen(Screen):
 
 
 class LogScreen(Screen):
-    """实时日志(journalctl -f / docker logs -f)"""
+    """实时日志(journalctl -f / docker logs -f): 按等级着色, 筛选, 暂停, 只看警告和错误"""
 
+    SUB_TITLE = "实时日志"
     BINDINGS = [
         Binding('escape', 'back', '返回'),
+        Binding('slash', 'search', '筛选'),
+        Binding('p', 'pause', '暂停/继续'),
+        Binding('w', 'warnings', '只看警告'),
         Binding('c', 'clear', '清屏'),
     ]
+    MAX_LINES = 5000
 
     def __init__(self, ctx):
         super().__init__()
         self.ctx = ctx
         self.stream = None
+        self.lines = []
+        self.paused = False
+        self.pending = 0
+        self.only_warnings = False
+        self.query_text = ''
 
     def compose(self):
-        yield Header()
-        yield Static("实时日志", classes='screen-title')
-        yield RichLog(id='log', wrap=True, markup=False, max_lines=5000)
+        yield header()
+        with Horizontal(id='log-bar'):
+            yield Static(id='log-status')
+            yield Input(placeholder="/ 筛选: 输入关键字, 如域名、IP、出站名", id='log-filter')
+        yield RichLog(id='log', wrap=True, markup=False, max_lines=self.MAX_LINES)
         yield Footer()
 
     def on_mount(self):
+        self.update_status()
         method = self.ctx.deployment()
         log = self.query_one('#log', RichLog)
+        log.focus()
         if not method:
             log.write(Text("未检测到 mihomo 部署", style='yellow'))
             return
@@ -192,7 +249,74 @@ class LogScreen(Screen):
         for line in self.stream:
             if worker.is_cancelled:
                 break
-            self.app.call_from_thread(log.write, Text(line))
+            self.app.call_from_thread(self.add_line, line)
+
+    # ============================= 显示 =============================
+
+    def add_line(self, line):
+        self.lines.append(line)
+        if len(self.lines) > self.MAX_LINES:
+            del self.lines[:len(self.lines) - self.MAX_LINES]
+        if self.paused:
+            self.pending += 1
+            self.update_status()
+            return
+        if self.visible(line):
+            self.query_one('#log', RichLog).write(log_line(line, self.query_text))
+        self.update_status()
+
+    def visible(self, line):
+        if self.only_warnings and log_level(line) not in ('warning', 'error', 'fatal'):
+            return False
+        return not self.query_text or self.query_text.lower() in line.lower()
+
+    def redraw(self):
+        log = self.query_one('#log', RichLog)
+        log.clear()
+        for line in self.lines:
+            if self.visible(line):
+                log.write(log_line(line, self.query_text))
+        self.update_status()
+
+    def update_status(self):
+        text = Text()
+        if self.paused:
+            text.append(" ⏸ 已暂停 ", style='bold #0B1120 on #FBBF24')
+            if self.pending:
+                text.append(f"  {self.pending} 条新日志", style='#FBBF24')
+        else:
+            text.append(" ● 实时 ", style='bold #0B1120 on #34D399')
+        if self.only_warnings:
+            text.append("  只看警告和错误", style='bold #F87171')
+        if self.query_text:
+            text.append(f"  筛选: {self.query_text}", style='bold #38BDF8')
+        text.append(f"  共 {len(self.lines)} 条", style='#64748B')
+        self.query_one('#log-status', Static).update(text)
+
+    # ============================= 操作 =============================
+
+    def action_search(self):
+        self.query_one('#log-filter', Input).focus()
+
+    @on(Input.Changed, '#log-filter')
+    def _filter(self, event):
+        self.query_text = event.value.strip()
+        self.redraw()
+
+    @on(Input.Submitted, '#log-filter')
+    def _filter_done(self):
+        self.query_one('#log', RichLog).focus()
+
+    def action_pause(self):
+        self.paused = not self.paused
+        if not self.paused:
+            self.pending = 0
+            self.redraw()
+        self.update_status()
+
+    def action_warnings(self):
+        self.only_warnings = not self.only_warnings
+        self.redraw()
 
     def stop(self):
         if self.stream:
@@ -203,7 +327,10 @@ class LogScreen(Screen):
         self.stop()
 
     def action_clear(self):
+        self.lines = []
+        self.pending = 0
         self.query_one('#log', RichLog).clear()
+        self.update_status()
 
     def action_back(self):
         self.stop()

@@ -7,14 +7,15 @@ from rich.text import Text
 from textual.binding import Binding
 from textual.containers import VerticalScroll
 from textual.screen import Screen
-from textual.widgets import Footer, Header, Static, TabbedContent, TabPane
+from textual.widgets import Footer, Static, TabbedContent, TabPane
 
 from ...core import deployments, hints, yamlio
 from ...core.describe import cert_domain, listener_ports, listener_security
 from ...core.errors import ConfigError, MScriptError
 from ...core.ports import listener_transports
-from ..dialogs import InputDialog
-from ..widgets import key_value_table, qr_text
+from ..dialogs import InputDialog, QRDialog
+from ..visual import badge, badges, color_for
+from ..widgets import header, key_value_table, qr_text
 from .common import delete_node
 
 
@@ -23,11 +24,13 @@ def yaml_view(text):
 
 
 class NodeDetailScreen(Screen):
+    SUB_TITLE = "节点详情"
     BINDINGS = [
         Binding('escape', 'app.pop_screen', '返回'),
         Binding('y', 'copy_yaml', '复制 YAML'),
         Binding('c', 'copy_compact', '复制 Compact'),
         Binding('u', 'copy_uri', '复制链接'),
+        Binding('v', 'show_qr', '二维码'),
         Binding('g', 'regenerate', '重新生成'),
         Binding('d', 'delete', '删除节点'),
     ]
@@ -100,12 +103,18 @@ class NodeDetailScreen(Screen):
     # ============================= 界面 =============================
 
     def compose(self):
-        yield Header()
+        yield header()
         if self.error:
             yield Static(Text(self.error, style='red'), classes='panel')
             yield Footer()
             return
-        yield Static(Text.assemble((self.item.label, 'bold'), " · ", self.item.name), classes='screen-title')
+        listener = self.item.listener
+        title = Text()
+        title.append_text(badges(badge(self.item.label, color_for(self.item.label)),
+                                 badge(listener_ports(listener), "#38BDF8"),
+                                 badge(listener_security(listener), "#A78BFA")))
+        title.append(f"  {self.item.name}", style='bold')
+        yield Static(title, classes='protocol-title')
         with TabbedContent(id='tabs'):
             with TabPane("概要", id='tab-summary'):
                 with VerticalScroll():
@@ -150,6 +159,12 @@ class NodeDetailScreen(Screen):
 
     def action_copy_uri(self):
         self._copy(self.uri_text(), "分享链接")
+
+    def action_show_qr(self):
+        if not (self.client and self.client.uris):
+            self.notify("这个节点没有通用的分享链接", severity='warning')
+            return
+        self.app.push_screen(QRDialog(f"{self.item.label} · {self.node_name}", self.client.uris))
 
     def action_regenerate(self):
         if not (self.item and self.item.state):

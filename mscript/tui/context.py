@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Callable, Optional
 
 from ..core import deployments
+from ..core.errors import ConfigError
 from ..core.forms import FormContext
 from ..core.profile import ServerProfile
 from ..core.session import ConfigSession
-from ..system import host, mihomo, service
+from ..system import host, mihomo, service, stats
 from ..system.paths import Paths
 from ..system.runner import DEFAULT_RUNNER
 from ..workflow import DeployWorkflow
@@ -22,12 +24,16 @@ class AppContext:
         settle_seconds: systemd 服务启动后等待的秒数
         public_ip_lookup: 获取公网 IP 的函数, 失败时返回 None
         local_ports: 返回本机已占用端口的函数
+        proc: 读取运行状态的 /proc 目录
+        http_request: 访问外部控制器的函数(None 时使用 system.net.http_request)
     """
     paths: Paths = field(default_factory=Paths)
     runner: object = DEFAULT_RUNNER
     settle_seconds: float = 2
     public_ip_lookup: Callable[[], Optional[str]] = host.get_public_ip
     local_ports: Callable[[], set] = host.used_ports
+    proc: Path = stats.PROC
+    http_request: Optional[Callable] = None
     _session: Optional[ConfigSession] = field(default=None, init=False, repr=False)
 
     def session(self):
@@ -75,3 +81,11 @@ class AppContext:
         else:
             version = mihomo.installed_version(self.paths, self.runner)
         return method, running, version
+
+    def controller(self):
+        """config.yaml 中外部控制器的地址和密钥, 没有设置或无法读取时返回 None"""
+        from ..system.apply import controller_endpoint
+        try:
+            return controller_endpoint(ServerProfile.load(self.paths.config_dir).data)
+        except ConfigError:
+            return None

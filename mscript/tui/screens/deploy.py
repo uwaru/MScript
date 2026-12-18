@@ -8,48 +8,108 @@ import traceback
 from rich.text import Text
 from textual import on, work
 from textual.binding import Binding
-from textual.containers import Horizontal
+from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import Screen
-from textual.widgets import Button, Footer, Header, OptionList, RichLog, Static
-from textual.widgets.option_list import Option
+from textual.widgets import Button, Footer, Input, ProgressBar, RichLog, Static
 
 from ...core import protocols
 from ...core.errors import CommandError, ConfigError, MScriptError
-from ..dialogs import ConfirmDialog, DeployConfirmDialog, InputDialog
+from ..cards import Card, CardGrid, StepList, Stepper
+from ..dialogs import ConfirmDialog, DeployConfirmDialog, InputDialog, QRDialog
 from ..reporter import LogReporter
-from ..widgets import FormView
+from ..visual import color_for, protocol_highlight, protocol_tags
+from ..widgets import FormView, header
 from .common import back_to_dashboard
+
+STEPS = ("选择协议", "填写配置", "确认", "部署")
+
+
+def protocol_card(protocol):
+    text = Text()
+    text.append("● ", style=color_for(protocol.name))
+    text.append(protocol.name, style='bold')
+    highlight = protocol_highlight(protocol)
+    if highlight:
+        text.append("  ")
+        text.append_text(highlight)
+    text.append("\n")
+    text.append_text(protocol_tags(protocol))
+    description = protocol.description.split(' - ', 1)[-1]
+    text.append(f"\n{description}", style='#94A3B8')
+    return text
 
 
 class ProtocolPickerScreen(Screen):
-    BINDINGS = [Binding('escape', 'app.pop_screen', '返回')]
+    SUB_TITLE = "部署节点"
+    BINDINGS = [
+        Binding('escape', 'app.pop_screen', '返回'),
+        Binding('slash', 'search', '搜索', show=False),
+    ]
 
     def __init__(self, ctx):
         super().__init__()
         self.ctx = ctx
 
     def compose(self):
-        yield Header()
-        yield Static("选择要部署的协议", classes='screen-title')
-        yield OptionList(*[Option(Text.assemble((p.name, 'bold'), "\n  ", (p.description, 'dim')), id=p.key)
-                           for p in protocols.PROTOCOLS], id='protocols')
+        yield header()
+        yield Stepper(STEPS, 0, id='stepper', classes='stepper')
+        yield Input(placeholder="输入关键字筛选协议, 如 udp、reality、cdn、vless …  ↓ 进入卡片, Enter 选择第一个",
+                    id='search')
+        with VerticalScroll(id='protocol-scroll'):
+            yield CardGrid(*[Card(p.key, protocol_card(p), id=f"protocol-{p.key}", classes='card protocol-card',
+                                  search_text=f"{p.key} {p.name} {p.description} {protocol_tags(p).plain}")
+                             for p in protocols.PROTOCOLS], id='protocols', card_width=38, card_height=6)
+        yield Static(id='hint', classes='hint')
         yield Footer()
 
-    @on(OptionList.OptionSelected)
+    def on_mount(self):
+        self.query_one('#hint', Static).update("方向键选择 · Enter 或点击确认 · / 搜索")
+        self.query_one('#protocols', CardGrid).focus_first()
+
+    @property
+    def grid(self):
+        return self.query_one('#protocols', CardGrid)
+
+    def action_search(self):
+        self.query_one('#search', Input).focus()
+
+    @on(Input.Changed, '#search')
+    def _filter(self, event):
+        count = self.grid.filter(event.value)
+        self.query_one('#hint', Static).update(f"找到 {count} 个协议" if event.value.strip() else
+                                                "方向键选择 · Enter 或点击确认 · / 搜索")
+
+    @on(Input.Submitted, '#search')
+    def _submit_search(self):
+        cards = self.grid.cards()
+        if cards:
+            self.choose(cards[0].key)
+
+    def on_key(self, event):
+        if event.key == 'down' and self.focused is self.query_one('#search', Input):
+            if self.grid.focus_first():
+                event.stop()
+
+    @on(Card.Selected, '#protocols Card')
     def _selected(self, event):
-        self.app.push_screen(DeployFormScreen(self.ctx, protocols.get(event.option.id)))
+        self.choose(event.card.key)
+
+    def choose(self, key):
+        self.app.push_screen(DeployFormScreen(self.ctx, protocols.get(key)))
 
 
 class DeployFormScreen(Screen):
+    SUB_TITLE = "部署节点"
     BINDINGS = [
         Binding('escape', 'app.pop_screen', '返回'),
         Binding('ctrl+s', 'submit', '部署'),
     ]
 
-    def __init__(self, ctx, protocol):
+    def __init__(self, ctx, protocol, values=None):
         super().__init__()
         self.ctx = ctx
         self.protocol = protocol
+        self.values = values
         self.error = None
         try:
             self.form_ctx = ctx.form_context()
@@ -58,14 +118,23 @@ class DeployFormScreen(Screen):
             self.error = str(e)
 
     def compose(self):
-        yield Header()
-        yield Static(f"部署 {self.protocol.name} — {self.protocol.description}", classes='screen-title',
-                     markup=False)
+        yield header()
+        yield Stepper(STEPS, 1, id='stepper', classes='stepper')
+        title = Text()
+        title.append(f"● {self.protocol.name}", style=f"bold {color_for(self.protocol.name)}")
+        title.append(f"  {self.protocol.description.split(' - ', 1)[-1]}\n", style='#94A3B8')
+        highlight = protocol_highlight(self.protocol)
+        if highlight:
+            title.append_text(highlight)
+            title.append(" ")
+        title.append_text(protocol_tags(self.protocol))
+        yield Static(title, classes='protocol-title')
         if self.error:
             yield Static(Text(f"无法读取 config.yaml: {self.error}", style='red'))
         else:
-            yield FormView(self.protocol.form_fields(), self.form_ctx, id='form')
+            yield FormView(self.protocol.form_fields(), self.form_ctx, values=self.values, id='form')
         with Horizontal(classes='buttons'):
+            yield Static("Ctrl+S 部署 · Tab 切换输入项 · 带默认值的项可以不改", classes='hint button-hint')
             yield Button("部署", variant='primary', id='submit', disabled=bool(self.error))
             yield Button("返回", id='cancel')
         yield Footer()
@@ -92,6 +161,7 @@ class DeployFormScreen(Screen):
 class DeployProgressScreen(Screen):
     """执行部署并显示进度; 失败时返回上一屏可以修改表单后重试"""
 
+    SUB_TITLE = "部署节点"
     BINDINGS = [Binding('escape', 'back', '返回')]
 
     def __init__(self, ctx, protocol, values):
@@ -104,21 +174,31 @@ class DeployProgressScreen(Screen):
         self.result = None
 
     def compose(self):
-        yield Header()
-        yield Static(f"部署 {self.protocol.name}", classes='screen-title', markup=False)
-        yield Static("正在部署...", id='state', classes='panel')
-        yield RichLog(id='log', wrap=True, markup=False)
+        yield header()
+        yield Stepper(STEPS, 2, id='stepper', classes='stepper')
+        yield Static(Text.assemble(("正在准备部署 ", 'bold'), (self.protocol.name, 'bold #38BDF8'), " …"),
+                     id='state', classes='panel')
+        with Horizontal(id='progress-main'):
+            with Vertical(id='steps-box'):
+                yield StepList(id='steps')
+                yield ProgressBar(id='download', show_eta=False)
+            yield RichLog(id='log', wrap=True, markup=False)
         with Horizontal(classes='buttons'):
             yield Button("查看节点", variant='primary', id='view', disabled=True)
+            yield Button("显示二维码", id='qr', disabled=True)
             yield Button("返回", id='back', disabled=True)
         yield Footer()
 
     def on_mount(self):
+        self.query_one('#steps-box').border_title = "步骤"
+        self.query_one('#log').border_title = "详细日志"
+        self.query_one('#download').display = False
         self.run_deploy()
 
     @work(exclusive=True, group='deploy')
     async def run_deploy(self):
-        reporter = LogReporter(self.app, self.query_one('#log', RichLog))
+        reporter = LogReporter(self.app, self.query_one('#log', RichLog), steps=self.query_one('#steps', StepList),
+                               bar=self.query_one('#download', ProgressBar))
         workflow = self.ctx.workflow(reporter)
         try:
             method = self.values.get('method')
@@ -136,6 +216,7 @@ class DeployProgressScreen(Screen):
             if not await self.app.push_screen_wait(DeployConfirmDialog(prepared)):
                 self.finish(False, "已取消, 没有修改任何配置")
                 return
+            self.query_one('#stepper', Stepper).set_current(3)
 
             public_ip = await asyncio.to_thread(self.ctx.public_ip_lookup)
             if not public_ip:
@@ -161,11 +242,28 @@ class DeployProgressScreen(Screen):
     def finish(self, succeeded, message):
         self.running = False
         self.succeeded = succeeded
-        self.query_one('#state', Static).update(Text(message, style='bold green' if succeeded else 'bold red'))
+        self.query_one('#steps', StepList).finish(succeeded)
+        stepper = self.query_one('#stepper', Stepper)
+        if succeeded:
+            stepper.set_current(len(STEPS))
+            state = Text.assemble(("✓ ", 'bold #34D399'), (message, 'bold #34D399'),
+                                  ("\n点「查看节点」复制客户端配置, 或点「显示二维码」用手机扫码导入", '#94A3B8'))
+        else:
+            stepper.set_current(stepper.current, failed=True)
+            state = Text.assemble(("✗ ", 'bold #F87171'), (message, 'bold #F87171'))
+        self.query_one('#state', Static).update(state)
         self.query_one('#view', Button).disabled = not succeeded
+        self.query_one('#qr', Button).disabled = not (succeeded and self.result and self.result.artifacts.uris)
         back = self.query_one('#back', Button)
         back.disabled = False
         back.label = "返回首页" if succeeded else "返回修改"
+        if succeeded:
+            self.query_one('#view', Button).focus()
+
+    @on(Button.Pressed, '#qr')
+    def _qr(self):
+        artifacts = self.result.artifacts
+        self.app.push_screen(QRDialog(f"{self.protocol.name} · {self.result.listener['name']}", artifacts.uris))
 
     @on(Button.Pressed, '#view')
     def _view(self):

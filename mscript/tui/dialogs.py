@@ -1,4 +1,4 @@
-"""弹出对话框: 确认、输入、部署确认、卸载确认、选择、导入"""
+"""弹出对话框: 确认、输入、部署确认、卸载确认、选择、导入、二维码、快捷键帮助"""
 
 from __future__ import annotations
 
@@ -14,9 +14,13 @@ from .widgets import key_value_table
 
 
 class ConfirmDialog(ModalScreen):
-    """确认对话框; 返回 True / False"""
+    """确认对话框; 返回 True / False (y 确认, n / Esc 取消)"""
 
-    BINDINGS = [Binding('escape', 'cancel', '取消')]
+    BINDINGS = [
+        Binding('escape', 'cancel', '取消'),
+        Binding('y', 'confirm', '确认'),
+        Binding('n', 'cancel', '取消', show=False),
+    ]
 
     def __init__(self, title, message, confirm_label="确定", danger=False):
         super().__init__()
@@ -36,6 +40,9 @@ class ConfirmDialog(ModalScreen):
     @on(Button.Pressed)
     def _pressed(self, event):
         self.dismiss(event.button.id == 'ok')
+
+    def action_confirm(self):
+        self.dismiss(True)
 
     def action_cancel(self):
         self.dismiss(False)
@@ -236,4 +243,108 @@ class ImportDialog(ModalScreen):
 
     @on(Button.Pressed, '#cancel')
     def action_cancel(self):
+        self.dismiss(None)
+
+
+class QRDialog(ModalScreen):
+    """分享链接的二维码; 多个链接时用 ← → 切换, c 复制当前链接"""
+
+    BINDINGS = [
+        Binding('escape', 'close', '关闭'),
+        Binding('c', 'copy', '复制链接'),
+        Binding('left', 'switch(-1)', '上一个', show=False),
+        Binding('right', 'switch(1)', '下一个', show=False),
+    ]
+
+    def __init__(self, title, uris):
+        super().__init__()
+        self.title_text = title
+        self.uris = list(uris)
+        self.index = 0
+
+    def compose(self):
+        from .widgets import qr_text
+        with Vertical(classes='dialog dialog-qr'):
+            yield Label(self.title_text, classes='dialog-title', markup=False)
+            with VerticalScroll(classes='qr-scroll'):
+                yield Static(qr_text(self.uris[0]), id='qr', classes='qr')
+            yield Static(self.uris[0], id='qr-uri', markup=False, classes='uri')
+            yield Static('', id='qr-hint', classes='hint')
+            with Horizontal(classes='buttons'):
+                yield Button("复制链接", variant='primary', id='copy')
+                yield Button("关闭", id='close')
+
+    def on_mount(self):
+        self.show()
+
+    def show(self):
+        from .widgets import qr_text
+        uri = self.uris[self.index]
+        self.query_one('#qr', Static).update(qr_text(uri))
+        self.query_one('#qr-uri', Static).update(uri)
+        hint = "用手机客户端扫描二维码导入 · c 复制链接"
+        if len(self.uris) > 1:
+            hint = f"第 {self.index + 1}/{len(self.uris)} 个 · ← → 切换 · " + hint
+        self.query_one('#qr-hint', Static).update(hint)
+
+    def action_switch(self, delta):
+        if len(self.uris) > 1:
+            self.index = (self.index + delta) % len(self.uris)
+            self.show()
+
+    @on(Button.Pressed, '#copy')
+    def action_copy(self):
+        self.app.copy_to_clipboard(self.uris[self.index])
+        self.notify("已复制分享链接")
+
+    @on(Button.Pressed, '#close')
+    def action_close(self):
+        self.dismiss(None)
+
+
+class HelpDialog(ModalScreen):
+    """快捷键帮助: 当前页面可用的按键和全局按键
+
+    Args:
+        rows: [(按键, 说明), ...]
+    """
+
+    BINDINGS = [Binding('escape', 'close', '关闭'), Binding('question_mark', 'close', '关闭', show=False)]
+    GLOBAL_KEYS = (
+        ("Ctrl+P", "命令面板: 搜索任意功能、协议、节点和配置模块"),
+        ("?", "显示这个帮助"),
+        ("Ctrl+T", "切换主题(配色会保存)"),
+        ("Esc", "返回上一页 / 关闭对话框"),
+        ("Tab", "在输入框、按钮之间移动"),
+        ("Ctrl+Q", "退出"),
+    )
+
+    def __init__(self, title, rows):
+        super().__init__()
+        self.title_text = title
+        self.rows = list(rows)
+
+    def compose(self):
+        with Vertical(classes='dialog dialog-wide'):
+            yield Label(f"快捷键 · {self.title_text}", classes='dialog-title', markup=False)
+            with VerticalScroll(classes='dialog-scroll'):
+                yield Static(self.table("当前页面", self.rows))
+                yield Static(self.table("任何页面", self.GLOBAL_KEYS))
+            with Horizontal(classes='buttons'):
+                yield Button("知道了", variant='primary', id='close')
+
+    @staticmethod
+    def table(title, rows):
+        from rich import box
+        from rich.table import Table
+        table = Table(title=title, title_style='bold', title_justify='left', box=box.SIMPLE_HEAD,
+                      show_header=False, expand=True, pad_edge=False)
+        table.add_column(style='bold #38BDF8', no_wrap=True, width=14)
+        table.add_column()
+        for key, description in rows:
+            table.add_row(key, description)
+        return table
+
+    @on(Button.Pressed, '#close')
+    def action_close(self):
         self.dismiss(None)

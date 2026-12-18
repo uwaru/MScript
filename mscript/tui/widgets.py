@@ -252,3 +252,9 @@ class FormView(VerticalScroll):
         else:
             widget.value = '' if value is None else str(value)
         self._set(f, value)
+
+
+def header():
+    """所有页面共用的标题栏(带时钟)"""
+    from textual.widgets import Header
+    return Header(show_clock=True, icon='◆')

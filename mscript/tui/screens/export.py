@@ -7,13 +7,14 @@ from rich.text import Text
 from textual.binding import Binding
 from textual.containers import VerticalScroll
 from textual.screen import Screen
-from textual.widgets import Footer, Header, Static
+from textual.widgets import Footer, Static
 
 from ...core import client_config, validators, yamlio
 from ...core.errors import ConfigError
 from ...core.forms import Field, text
 from ...core.settings import random_secret
 from ...system import apply
+from ..widgets import header
 from .editors import FormScreen
 
 
@@ -84,6 +85,7 @@ class ClientExportScreen(FormScreen):
 
 
 class ClientPreviewScreen(Screen):
+    SUB_TITLE = "客户端配置"
     BINDINGS = [
         Binding('escape', 'app.pop_screen', '返回'),
         Binding('s', 'save', '保存到文件'),
@@ -97,7 +99,7 @@ class ClientPreviewScreen(Screen):
         self.saved = None
 
     def compose(self):
-        yield Header()
+        yield header()
         yield Static("客户端配置预览", classes='screen-title')
         yield Static("s 保存到服务器上的文件(下载后导入客户端) · y 复制到剪贴板", classes='hint')
         with VerticalScroll():

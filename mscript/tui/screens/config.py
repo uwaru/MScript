@@ -10,22 +10,24 @@ from textual import on, work
 from textual.binding import Binding
 from textual.containers import Horizontal, VerticalScroll
 from textual.screen import Screen
-from textual.widgets import Button, DataTable, Footer, Header, OptionList, Static
-from textual.widgets.option_list import Option
+from textual.widgets import Button, DataTable, Footer, Static
 
 from ...core.errors import ConfigError, MScriptError
 from ...system import apply
+from ..cards import Card, CardGrid
 from ..dialogs import ConfirmDialog
+from ..widgets import header
 
 # (键, 名称, 说明)
 MODULES = (
     ('wizard', "分流向导", "选择规则集合和出站, 一步生成 rule-providers 和 rules"),
-    ('proxies', "出站代理", "WARP、其它服务器等出站; 可从分享链接或订阅导入"),
-    ('proxy-providers', "代理集合", "订阅地址或文件中的一组代理"),
-    ('proxy-groups', "代理组", "手动选择、自动测速、故障转移、负载均衡"),
-    ('rule-providers', "规则集合", "预设 Geo / SukkaW 规则集, 或自定义"),
+    ('overview', "分流总览", "图形化查看流量的去向: 规则 → 出站 → 代理"),
     ('rules', "规则", "查看、新增、修改、排序所有规则"),
+    ('rule-providers', "规则集合", "预设 Geo / SukkaW 规则集, 或自定义"),
     ('sub-rules', "子规则", "独立的规则组, 用 SUB-RULE 进入"),
+    ('proxies', "出站代理", "WARP、其它服务器等出站; 可从分享链接或订阅导入"),
+    ('proxy-groups', "代理组", "手动选择、自动测速、故障转移、负载均衡"),
+    ('proxy-providers', "代理集合", "订阅地址或文件中的一组代理"),
     ('general', "常规设置", "运行模式、日志、IPv6、外部控制器"),
     ('dns', "DNS", "fake-ip / redir-host 模板, 上游服务器"),
     ('tun', "TUN", "虚拟网卡接管流量"),
@@ -34,7 +36,66 @@ MODULES = (
     ('export', "客户端配置", "用已部署的节点生成完整的客户端配置并导出"),
     ('backups', "备份与撤销", "查看历史备份, 恢复到修改之前"),
 )
+MODULE_ICONS = {
+    'wizard': "✦", 'overview': "◉", 'rules': "≣", 'rule-providers': "▤", 'sub-rules': "↳", 'proxies': "⇄",
+    'proxy-groups': "◎", 'proxy-providers': "☰", 'general': "◆", 'dns': "◍", 'tun': "◫", 'sniffer': "◌",
+    'raw': "{}", 'export': "⇩", 'backups': "↺",
+}
+MODULE_SECTIONS = (
+    ("分流", ('wizard', 'overview', 'rules', 'rule-providers', 'sub-rules'), "#F472B6"),
+    ("出站", ('proxies', 'proxy-groups', 'proxy-providers'), "#38BDF8"),
+    ("基础设置", ('general', 'dns', 'tun', 'sniffer', 'raw'), "#A78BFA"),
+    ("工具", ('export', 'backups'), "#34D399"),
+)
 COUNTED = {'proxies', 'proxy-providers', 'proxy-groups', 'rule-providers', 'sub-rules'}
+MODULE_NAMES = {key: (name, description) for key, name, description in MODULES}
+
+
+def module_screen(app, key):
+    """配置模块对应的屏幕; config.yaml 无法解析时提示错误并返回 None"""
+    from .collections import (GroupsScreen, ProxiesScreen, ProxyProvidersScreen, RuleProvidersScreen,
+                              SubRulesScreen)
+    from .export import ClientExportScreen
+    from .overview import OverviewScreen
+    from .rules import RulesScreen
+    from .settings import RawSectionsScreen, SettingsScreen
+    from .wizard import RouteWizardScreen
+    ctx = app.ctx
+    screens = {
+        'wizard': lambda: RouteWizardScreen(ctx),
+        'overview': lambda: OverviewScreen(ctx),
+        'proxies': lambda: ProxiesScreen(ctx),
+        'proxy-providers': lambda: ProxyProvidersScreen(ctx),
+        'proxy-groups': lambda: GroupsScreen(ctx),
+        'rule-providers': lambda: RuleProvidersScreen(ctx),
+        'rules': lambda: RulesScreen(ctx),
+        'sub-rules': lambda: SubRulesScreen(ctx),
+        'general': lambda: SettingsScreen(ctx, 'general'),
+        'dns': lambda: SettingsScreen(ctx, 'dns'),
+        'tun': lambda: SettingsScreen(ctx, 'tun'),
+        'sniffer': lambda: SettingsScreen(ctx, 'sniffer'),
+        'raw': lambda: RawSectionsScreen(ctx),
+        'export': lambda: ClientExportScreen(ctx),
+        'backups': lambda: BackupsScreen(ctx),
+    }
+    try:
+        return screens[key]()
+    except ConfigError as e:
+        app.notify(f"无法读取 config.yaml: {e}", severity='error')
+        return None
+
+
+def open_apply(app):
+    """有未应用的修改时打开应用页面"""
+    try:
+        session = app.ctx.session()
+    except ConfigError as e:
+        app.notify(f"无法读取 config.yaml: {e}", severity='error')
+        return
+    if not session.dirty:
+        app.notify("草稿中没有未应用的修改", severity='warning')
+        return
+    app.push_screen(ApplyScreen(app.ctx))
 
 
 def diff_view(diff):
@@ -47,7 +108,19 @@ def diff_stats(diff):
     return added, removed
 
 
+def module_card(key, count, color):
+    name, description = MODULE_NAMES[key]
+    text = Text()
+    text.append(f"{MODULE_ICONS[key]} ", style=f"bold {color}")
+    text.append(name, style='bold')
+    if count is not None:
+        text.append(f"  {count}", style=f"bold {color}")
+    text.append(f"\n{description}", style='#94A3B8')
+    return text
+
+
 class ConfigHubScreen(Screen):
+    SUB_TITLE = "配置模块"
     BINDINGS = [
         Binding('escape', 'app.pop_screen', '返回'),
         Binding('a', 'apply', '应用修改'),
@@ -66,84 +139,78 @@ class ConfigHubScreen(Screen):
             self.error = str(e)
 
     def compose(self):
-        yield Header()
-        yield Static("配置模块", classes='screen-title')
+        yield header()
         if self.error:
             yield Static(Text(f"无法读取 config.yaml: {self.error}", style='red'), classes='panel')
             yield Footer()
             return
-        yield Static(id='draft', classes='panel')
-        yield OptionList(id='modules')
-        yield Static("修改先保存在草稿中; 按 a 预览差异、用 mihomo -t 校验后写入 config.yaml 并重新加载",
-                     classes='hint')
+        with Horizontal(id='draft-bar'):
+            yield Static(id='draft')
+            yield Button("应用修改 (a)", variant='success', id='draft-apply')
+            yield Button("放弃 (x)", variant='error', id='draft-discard')
+        with VerticalScroll(id='modules'):
+            for title, keys, color in MODULE_SECTIONS:
+                yield Static(Text(f"▍{title}", style=f"bold {color}"), classes='section-title')
+                yield CardGrid(*[Card(key, '', id=f"module-{key}", classes='card module-card') for key in keys],
+                               card_width=36, card_height=5, classes='module-grid')
+        yield Static("修改先保存在草稿中; 按 a 预览差异、用 mihomo -t 校验后写入 config.yaml 并重新加载 · "
+                     "方向键选择模块, Enter 打开", classes='hint')
         yield Footer()
 
     def on_mount(self):
         if not self.error:
             self.refresh_view()
+            self.query_one('.module-grid', CardGrid).focus_first()
 
     def on_screen_resume(self):
         if not self.error:
             self.refresh_view()
 
+    def count_of(self, key):
+        if key in COUNTED:
+            return len(self.session.names(key))
+        if key == 'rules':
+            return len(self.session.rules())
+        return None
+
     def refresh_view(self):
         session = self.session
-        option_list = self.query_one('#modules', OptionList)
-        highlighted = option_list.highlighted
-        option_list.clear_options()
-        for key, name, description in MODULES:
-            extra = ''
-            if key in COUNTED:
-                extra = f" · {len(session.names(key))} 项"
-            elif key == 'rules':
-                extra = f" · {len(session.rules())} 条"
-            option_list.add_option(Option(Text.assemble((name, 'bold'), extra, "\n  ", (description, 'dim')),
-                                          id=key))
-        option_list.highlighted = highlighted if highlighted is not None else 0
+        for _, keys, color in MODULE_SECTIONS:
+            for key in keys:
+                self.query_one(f"#module-{key}", Card).update(module_card(key, self.count_of(key), color))
         draft = self.query_one('#draft', Static)
-        if session.dirty:
+        bar = self.query_one('#draft-bar')
+        dirty = session.dirty
+        bar.set_class(dirty, '-dirty')
+        self.query_one('#draft-apply').display = dirty
+        self.query_one('#draft-discard').display = dirty
+        if dirty:
             added, removed = diff_stats(session.diff())
-            draft.update(Text.assemble(("● 有未应用的修改", 'yellow'), f"  +{added} -{removed} 行  ",
-                                       ("a 应用 / x 放弃", 'dim')))
+            draft.update(Text.assemble(("● 草稿中有未应用的修改", 'bold #FBBF24'), "   ",
+                                       (f"+{added}", 'bold #34D399'), " ", (f"-{removed}", 'bold #F87171'),
+                                       " 行"))
         else:
-            draft.update(Text.assemble(("○ 没有未应用的修改", 'green'), f"   {self.ctx.paths.config_file}"))
+            draft.update(Text.assemble(("○ 没有未应用的修改", 'bold #34D399'), "   ",
+                                       (str(self.ctx.paths.config_file), '#94A3B8')))
 
-    @on(OptionList.OptionSelected, '#modules')
+    @on(Card.Selected, '.module-grid Card')
     def _open(self, event):
-        self.open_module(event.option.id)
+        self.open_module(event.card.key)
+
+    @on(Button.Pressed, '#draft-apply')
+    def _apply_pressed(self):
+        self.action_apply()
+
+    @on(Button.Pressed, '#draft-discard')
+    def _discard_pressed(self):
+        self.action_discard()
 
     def open_module(self, key):
-        from .collections import (GroupsScreen, ProxiesScreen, ProxyProvidersScreen, RuleProvidersScreen,
-                                  SubRulesScreen)
-        from .export import ClientExportScreen
-        from .rules import RulesScreen
-        from .settings import RawSectionsScreen, SettingsScreen
-        from .wizard import RouteWizardScreen
-        screens = {
-            'wizard': lambda: RouteWizardScreen(self.ctx),
-            'proxies': lambda: ProxiesScreen(self.ctx),
-            'proxy-providers': lambda: ProxyProvidersScreen(self.ctx),
-            'proxy-groups': lambda: GroupsScreen(self.ctx),
-            'rule-providers': lambda: RuleProvidersScreen(self.ctx),
-            'rules': lambda: RulesScreen(self.ctx),
-            'sub-rules': lambda: SubRulesScreen(self.ctx),
-            'general': lambda: SettingsScreen(self.ctx, 'general'),
-            'dns': lambda: SettingsScreen(self.ctx, 'dns'),
-            'tun': lambda: SettingsScreen(self.ctx, 'tun'),
-            'sniffer': lambda: SettingsScreen(self.ctx, 'sniffer'),
-            'raw': lambda: RawSectionsScreen(self.ctx),
-            'export': lambda: ClientExportScreen(self.ctx),
-            'backups': lambda: BackupsScreen(self.ctx),
-        }
-        self.app.push_screen(screens[key]())
+        self.app.open_module(key)
 
     def action_apply(self):
-        if self.session is None:
-            return
-        if not self.session.dirty:
-            self.notify("没有未应用的修改", severity='warning')
-            return
-        self.app.push_screen(ApplyScreen(self.ctx))
+        if self.session is not None:
+            open_apply(self.app)
 
     def action_discard(self):
         if self.session is None or not self.session.dirty:
@@ -165,6 +232,7 @@ class ConfigHubScreen(Screen):
 
 
 class ApplyScreen(Screen):
+    SUB_TITLE = "应用修改"
     """预览差异 → mihomo -t 校验 → 写入 → 重新加载"""
 
     BINDINGS = [Binding('escape', 'app.pop_screen', '返回')]
@@ -178,7 +246,7 @@ class ApplyScreen(Screen):
         self.done = False
 
     def compose(self):
-        yield Header()
+        yield header()
         yield Static("应用修改", classes='screen-title')
         with VerticalScroll(id='diff-box'):
             yield Static(diff_view(self.session.diff()), id='diff')
@@ -246,6 +314,7 @@ class ApplyScreen(Screen):
 
 
 class BackupsScreen(Screen):
+    SUB_TITLE = "备份与撤销"
     """历史备份: 查看与当前配置的差异, 恢复"""
 
     BINDINGS = [Binding('escape', 'app.pop_screen', '返回')]
@@ -256,7 +325,7 @@ class BackupsScreen(Screen):
         self.session = ctx.session()
 
     def compose(self):
-        yield Header()
+        yield header()
         yield Static("备份与撤销", classes='screen-title')
         yield Static("每次写入 config.yaml(部署节点、应用修改、恢复备份)前都会备份; 选择一个备份查看差异并恢复",
                      classes='hint')
@@ -283,6 +352,7 @@ class BackupsScreen(Screen):
 
 
 class BackupPreviewScreen(Screen):
+    SUB_TITLE = "备份与撤销"
     BINDINGS = [Binding('escape', 'app.pop_screen', '返回')]
 
     def __init__(self, ctx, backup):
@@ -293,7 +363,7 @@ class BackupPreviewScreen(Screen):
 
     def compose(self):
         diff = apply.backup_diff(self.session, self.backup)
-        yield Header()
+        yield header()
         yield Static(f"恢复到 {self.backup.name}", classes='screen-title')
         yield Static("下面是 当前配置 → 备份 的差异(恢复后配置会变成备份的内容)", classes='hint')
         with VerticalScroll(id='diff-box'):

@@ -7,10 +7,11 @@ from ruamel.yaml.comments import CommentedMap
 from textual import on
 from textual.binding import Binding
 from textual.screen import Screen
-from textual.widgets import Button, DataTable, Footer, Header, Static
+from textual.widgets import Button, DataTable, Footer, Static
 
 from ...core import settings, yamlio
 from ..dialogs import ChoiceDialog, ConfirmDialog, InputDialog
+from ..widgets import header
 from .editors import FormScreen, YamlEditScreen
 
 # 有专门编辑界面的顶层键(在「其它模块」中只能查看或用 YAML 编辑)
@@ -91,6 +92,7 @@ def describe_value(value):
 
 
 class RawSectionsScreen(Screen):
+    SUB_TITLE = "其它模块"
     """配置中所有顶层键: 查看、用 YAML 编辑、新增、删除(如 hosts、tunnels、ntp、experimental)"""
 
     BINDINGS = [
@@ -106,7 +108,7 @@ class RawSectionsScreen(Screen):
         self.session = ctx.session()
 
     def compose(self):
-        yield Header()
+        yield header()
         yield Static("其它模块 (顶层配置)", classes='screen-title')
         yield Static("用 YAML 编辑任意顶层配置, 如 hosts、tunnels、ntp、experimental; "
                      "有专门界面的模块也可以在这里直接编辑", classes='hint')

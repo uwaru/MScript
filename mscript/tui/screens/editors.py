@@ -7,12 +7,12 @@ from textual import on
 from textual.binding import Binding
 from textual.containers import Horizontal
 from textual.screen import Screen
-from textual.widgets import Button, Footer, Header, Static, TextArea
+from textual.widgets import Button, Footer, Static, TextArea
 
 from ...core import yamlio
 from ...core.errors import ConfigError
 from ...core.forms import FormContext
-from ..widgets import FormView
+from ..widgets import header, FormView
 
 
 def error_text(errors):
@@ -39,6 +39,7 @@ class FormScreen(Screen):
     def __init__(self, title, fields, values=None, on_save=None, description='', form_ctx=None):
         super().__init__()
         self.title_text = title
+        self.sub_title = title.split(' · ')[0]
         self.fields = fields
         self.initial = values
         self.on_save = on_save
@@ -46,7 +47,7 @@ class FormScreen(Screen):
         self.form_ctx = form_ctx or FormContext()
 
     def compose(self):
-        yield Header()
+        yield header()
         yield Static(self.title_text, classes='screen-title')
         if self.description:
             yield Static(self.description, classes='hint', markup=False)
@@ -117,12 +118,13 @@ class YamlEditScreen(Screen):
     def __init__(self, title, text, on_save, description=''):
         super().__init__()
         self.title_text = title
+        self.sub_title = title.split(' · ')[0]
         self.text = text
         self.on_save = on_save
         self.description = description
 
     def compose(self):
-        yield Header()
+        yield header()
         yield Static(self.title_text, classes='screen-title')
         yield Static(self.description or "直接编辑 YAML, Ctrl+S 保存到草稿; 以 # 开头的行是注释", classes='hint',
                      markup=False)

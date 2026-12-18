@@ -11,12 +11,13 @@ from ruamel.yaml.comments import CommentedMap
 from textual import on, work
 from textual.binding import Binding
 from textual.screen import Screen
-from textual.widgets import DataTable, Footer, Header, Static
+from textual.widgets import DataTable, Footer, Static
 
 from ...core import groups, links, outbounds, providers, rules, rulesets, yamlio
 from ...core.errors import DownloadError
 from ...system import net
 from ..dialogs import ChoiceDialog, ConfirmDialog, ImportDialog
+from ..widgets import header
 from .editors import FormScreen, YamlEditScreen
 
 SUBSCRIPTION_UA = "clash.meta"
@@ -48,9 +49,10 @@ class CollectionScreen(Screen):
         super().__init__()
         self.ctx = ctx
         self.session = ctx.session()
+        self.sub_title = self.TITLE.split(' (')[0]
 
     def compose(self):
-        yield Header()
+        yield header()
         yield Static(self.TITLE, classes='screen-title')
         if self.DESCRIPTION:
             yield Static(self.DESCRIPTION, classes='hint', markup=False)

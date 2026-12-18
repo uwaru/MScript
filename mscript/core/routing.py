@@ -172,3 +172,81 @@ def apply_plan(session, plan):
     index = rule_lib.insert_position(lines, plan.position)
     lines[index:index] = plan.rules
     session.set_rules(lines)
+
+
+# ============================= 分流总览 =============================
+
+@dataclass
+class TargetSummary:
+    """一个出站收到的规则
+
+    Attributes:
+        kind: 'group' 代理组 / 'proxy' 代理 / 'builtin' DIRECT 等 / 'sub-rule' 子规则 / 'missing' 不存在
+        detail: 代理组类型、代理类型等说明
+        members: 代理组的成员(含 "集合 名称" 表示的代理集合)
+        rules: [(序号, 规则文本)]
+        final: 是 MATCH 规则的出站
+    """
+    name: str
+    kind: str
+    detail: str = ''
+    members: list = field(default_factory=list)
+    rules: list = field(default_factory=list)
+    final: bool = False
+
+
+def describe_rule(rule):
+    """规则的简短说明(不含出站), 如 'RULE-SET geosite-openai'"""
+    if rule.type == 'MATCH':
+        return "其余所有流量(MATCH)"
+    text = f"{rule.type} {rule.payload}"
+    if rule.params:
+        text += f" ({', '.join(rule.params)})"
+    return text
+
+
+def target_info(session, name):
+    """出站的类型和说明: (kind, detail, members)"""
+    group = session.get_plain('proxy-groups', name)
+    if group is not None:
+        members = list(group.get('proxies') or [])
+        members += [f"集合 {provider}" for provider in group.get('use') or []]
+        if group.get('include-all') or group.get('include-all-proxies'):
+            members.append("所有代理")
+        return 'group', f"代理组 · {group.get('type', '')}", members
+    proxy = session.get_plain('proxies', name)
+    if proxy is not None:
+        address = f" {proxy.get('server')}:{proxy.get('port')}" if proxy.get('server') else ''
+        return 'proxy', f"代理 · {proxy.get('type', '')}{address}", []
+    if name in rule_lib.BUILTIN_TARGETS:
+        return 'builtin', {'DIRECT': "直连", 'REJECT': "拒绝", 'REJECT-DROP': "静默丢弃"}.get(name, "内置"), []
+    return 'missing', "不存在", []
+
+
+def summarize(session):
+    """主规则按出站分组(按第一次出现的顺序); MATCH 之后的规则不会生效, 不计入
+
+    Returns:
+        tuple: ([TargetSummary], 未匹配流量的出站: MATCH 的出站, 没有 MATCH 时为 None 表示直连)
+    """
+    targets = {}
+    final = None
+    for index, line in enumerate(session.rules()):
+        try:
+            rule = rule_lib.parse(line)
+        except ValueError:
+            continue
+        if rule.type == 'SUB-RULE':
+            name, kind, detail, members = rule.target, 'sub-rule', "子规则", []
+        else:
+            name = rule.target
+            kind, detail, members = target_info(session, name)
+        summary = targets.get(name)
+        if summary is None:
+            summary = targets[name] = TargetSummary(name, kind, detail, members)
+        summary.rules.append((index, line))
+        if rule.type == 'MATCH':
+            summary.final = True
+            final = name
+            break
+    return list(targets.values()), final

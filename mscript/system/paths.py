@@ -19,6 +19,7 @@ class Paths:
     mihomo_bin: Path = Path("/usr/local/bin/mihomo")
     acme_home: Path = field(default_factory=_default_acme_home)
     mihomo_image: str = "metacubex/mihomo:latest"
+    ui_file: Path = Path("/root/.config/mscript/ui.yaml")         # 界面偏好(主题)
 
     @classmethod
     def under(cls, root):
@@ -29,6 +30,7 @@ class Paths:
             service_file=root / "etc" / "systemd" / "system" / "mihomo.service",
             mihomo_bin=root / "usr" / "local" / "bin" / "mihomo",
             acme_home=root / "root" / ".acme.sh",
+            ui_file=root / "root" / ".config" / "mscript" / "ui.yaml",
         )
 
     @property

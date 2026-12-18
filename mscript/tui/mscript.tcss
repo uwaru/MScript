@@ -1,5 +1,5 @@
 Screen {
-    background: $surface;
+    background: $background;
 }
 
 .screen-title {
@@ -11,8 +11,23 @@ Screen {
 
 .panel {
     height: auto;
-    border: round $primary;
+    border: round $primary 60%;
+    background: $surface;
     padding: 0 1;
+}
+
+DataTable {
+    background: $surface;
+}
+
+DataTable > .datatable--header {
+    background: $panel;
+    color: $primary;
+    text-style: bold;
+}
+
+Footer {
+    background: $panel;
 }
 
 .hint {
@@ -21,7 +36,7 @@ Screen {
     color: $text-muted;
 }
 
-#nodes, #protocols, #items, #rules, #keys, #backups, #modules {
+#items, #rules, #keys, #backups {
     height: 1fr;
 }
 
@@ -172,4 +187,324 @@ ConfirmDialog, InputDialog, DeployConfirmDialog, UninstallDialog, ChoiceDialog, 
 
 #form-errors, #yaml-errors {
     padding-left: 1;
+}
+
+/* 卡片 */
+
+.card {
+    height: 100%;
+    border: round $panel-lighten-2;
+    background: $surface;
+    padding: 0 1;
+}
+
+.card:hover {
+    border: round $primary 70%;
+    background: $boost;
+}
+
+.card:focus {
+    border: round $accent;
+    background: $boost;
+}
+
+.section-title {
+    height: auto;
+    margin: 1 1 0 1;
+}
+
+.module-grid {
+    margin: 0 1;
+}
+
+#modules {
+    height: 1fr;
+}
+
+#draft-bar {
+    height: auto;
+    border: round $success 60%;
+    background: $surface;
+    padding: 0 1;
+    margin: 0 1;
+}
+
+#draft-bar.-dirty {
+    border: round $warning;
+}
+
+#draft {
+    width: 1fr;
+    height: auto;
+    content-align: left middle;
+}
+
+#draft-bar Button {
+    margin-left: 1;
+    min-width: 14;
+}
+
+/* 步骤条 */
+
+.stepper {
+    height: auto;
+    padding: 0 2;
+    margin: 1 0 0 0;
+}
+
+.protocol-title {
+    height: auto;
+    margin: 1 1 0 1;
+    padding: 0 1;
+    border-left: thick $accent;
+}
+
+.button-hint {
+    width: 1fr;
+    height: 3;
+    content-align: left middle;
+}
+
+#search {
+    margin: 1 1 0 1;
+}
+
+#protocol-scroll {
+    height: 1fr;
+    padding: 0 1;
+}
+
+/* 部署进度 */
+
+#progress-main {
+    height: 1fr;
+}
+
+#steps-box {
+    width: 44;
+    height: 100%;
+    border: round $primary 60%;
+    background: $surface;
+    padding: 1 1;
+}
+
+#steps {
+    height: auto;
+}
+
+#download {
+    margin-top: 1;
+}
+
+#progress-main #log {
+    width: 1fr;
+}
+
+/* 首页 */
+
+#banner {
+    height: 3;
+    padding: 0 2;
+    margin-top: 1;
+}
+
+#logo {
+    width: auto;
+    height: 2;
+}
+
+#tagline {
+    width: 1fr;
+    height: 2;
+    padding-left: 4;
+}
+
+#cards {
+    height: 7;
+    padding: 0 1;
+}
+
+.stat-card {
+    width: 1fr;
+    height: 100%;
+    border: round $primary 50%;
+    border-title-color: $primary;
+    border-title-style: bold;
+    background: $surface;
+    padding: 0 1;
+    margin-right: 1;
+}
+
+#card-nodes {
+    margin-right: 0;
+    border: round $accent 50%;
+    border-title-color: $accent;
+}
+
+#card-traffic {
+    border: round $secondary 50%;
+    border-title-color: $secondary;
+}
+
+#node-count {
+    width: auto;
+    color: $accent;
+    margin-right: 2;
+}
+
+#nodes-info {
+    width: 1fr;
+}
+
+#traffic-spark {
+    height: 2;
+}
+
+#traffic-spark > .sparkline--max-color {
+    color: $accent;
+}
+
+#traffic-spark > .sparkline--min-color {
+    color: $primary;
+}
+
+#main {
+    height: 1fr;
+    padding: 0 1;
+}
+
+#nodes-pane {
+    width: 1fr;
+    height: 100%;
+}
+
+#nodes {
+    height: 1fr;
+    border: round $panel-lighten-2;
+}
+
+#nodes:focus {
+    border: round $primary;
+}
+
+#welcome {
+    height: 1fr;
+    padding: 1 1;
+}
+
+
+#welcome-title {
+    height: auto;
+    margin-bottom: 1;
+}
+
+#preview {
+    width: 48;
+    height: 100%;
+    margin-left: 1;
+    border: round $secondary 60%;
+    border-title-color: $secondary;
+    border-title-style: bold;
+    background: $surface;
+    padding: 0 1;
+}
+
+#actions {
+    height: auto;
+    padding: 0 1;
+}
+
+#actions Button {
+    margin-right: 1;
+    min-width: 14;
+}
+
+#welcome {
+    display: none;
+}
+
+DashboardScreen.-empty #welcome {
+    display: block;
+}
+
+DashboardScreen.-empty #nodes, DashboardScreen.-empty #preview {
+    display: none;
+}
+
+DashboardScreen.-short #banner {
+    display: none;
+}
+
+DashboardScreen.-narrow #preview {
+    display: none;
+}
+
+DashboardScreen.-narrow #card-system {
+    display: none;
+}
+
+DashboardScreen.-narrow #tagline {
+    display: none;
+}
+
+/* 分流总览 */
+
+#overview-main {
+    height: 1fr;
+    padding: 0 1;
+}
+
+#route-tree {
+    width: 1fr;
+    height: 100%;
+    border: round $primary 60%;
+    border-title-color: $primary;
+    background: $surface;
+}
+
+#distribution-box {
+    width: 50;
+    height: 100%;
+    margin-left: 1;
+    border: round $accent 60%;
+    border-title-color: $accent;
+    background: $surface;
+    padding: 0 1;
+}
+
+/* 日志 */
+
+#log-bar {
+    height: 3;
+    padding: 0 1;
+}
+
+#log-status {
+    width: 1fr;
+    height: 3;
+    content-align: left middle;
+}
+
+#log-filter {
+    width: 50;
+}
+
+/* 二维码 */
+
+QRDialog, HelpDialog {
+    align: center middle;
+}
+
+.dialog-qr {
+    width: auto;
+    min-width: 60;
+    max-width: 100%;
+    height: 95%;
+    max-height: 100%;
+}
+
+.qr-scroll {
+    height: 1fr;
+    width: auto;
+    align-horizontal: center;
 }

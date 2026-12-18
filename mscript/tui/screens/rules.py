@@ -6,11 +6,12 @@ from rich.text import Text
 from textual import on
 from textual.binding import Binding
 from textual.screen import Screen
-from textual.widgets import DataTable, Footer, Header, Static
+from textual.widgets import DataTable, Footer, Static
 
 from ...core import rules
 from ...core.forms import Field
 from ..dialogs import ConfirmDialog, InputDialog
+from ..widgets import header
 from .editors import FormScreen
 
 POSITIONS = (('before-match', '插在 MATCH 之前(没有 MATCH 时放在最后)'), ('top', '放在最前面'),
@@ -81,6 +82,7 @@ def rule_from(values):
 
 
 class RulesScreen(Screen):
+    SUB_TITLE = "规则"
     BINDINGS = [
         Binding('escape', 'app.pop_screen', '返回'),
         Binding('a', 'add', '新增'),
@@ -103,7 +105,7 @@ class RulesScreen(Screen):
         return "规则 (rules)" if self.sub is None else f"子规则 {self.sub}"
 
     def compose(self):
-        yield Header()
+        yield header()
         yield Static(self.title_text, classes='screen-title')
         yield Static("规则从上到下依次匹配, 第一条匹配的规则决定出站; MATCH 匹配所有流量, 应放在最后",
                      classes='hint')
