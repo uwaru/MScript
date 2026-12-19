@@ -4,13 +4,12 @@ from __future__ import annotations
 
 from mscript.i18n import tr
 
-from rich.text import Text
 from textual.binding import Binding
 from textual.containers import Container
 from textual.message import Message
 from textual.widgets import Static
 
-from .visual import SPINNER
+from .visual import SPINNER, ink, lines
 
 
 class Card(Static, can_focus=True):
@@ -115,6 +114,15 @@ class CardGrid(Container):
         elif dy > 0 and target >= len(cards):
             self.screen.focus_next()
 
+    def filter_keys(self, keys):
+        """只显示 key 在 keys 中的卡片(keys 为 None 时全部显示), 返回显示的数量"""
+        count = 0
+        for card in self.query(Card):
+            card.display = keys is None or card.key in keys
+            card.set_class(keys is not None and card.display, '-recommended')
+            count += card.display
+        return count
+
     def filter(self, query):
         """只显示 search_text 包含所有关键字的卡片, 返回显示的数量"""
         words = query.lower().split()
@@ -141,18 +149,20 @@ class Stepper(Static):
         self.update(self.render_steps(failed))
 
     def render_steps(self, failed=False):
-        text = Text()
+        parts = []
         for index, step in enumerate(self.steps):
             if index:
-                text.append(" ━━ ", style="#38BDF8" if index <= self.current else "#334155")
+                parts.append((" ━━━ ", "$ok" if index <= self.current else "$rule"))
             if index < self.current:
-                text.append(f"✓ {step}", style="#34D399")
+                parts += [("✓", "bold $ok"), (f" {step}", "$ok")]
             elif index == self.current:
-                style = "bold #F87171" if failed else "bold #38BDF8"
-                text.append(f"{'✗' if failed else '●'} {step}", style=style)
+                if failed:
+                    parts += [(" ✗ ", "bold $chip-text on $bad"), (f" {step}", "bold $bad")]
+                else:
+                    parts += [(f" {index + 1} ", "bold $on-signal on $signal"), (f" {step}", "bold $heading")]
             else:
-                text.append(f"○ {step}", style="#64748B")
-        return text
+                parts += [(f"{index + 1}", "$faint"), (f" {step}", "$faint")]
+        return ink(*parts)
 
 
 class StepList(Static):
@@ -168,7 +178,7 @@ class StepList(Static):
         self.refresh_items()
 
     def tick(self):
-        if any(state == 'running' for _, state in self.items):
+        if not self.items or any(state == 'running' for _, state in self.items):
             self.frame = (self.frame + 1) % len(SPINNER)
             self.refresh_items()
 
@@ -183,19 +193,18 @@ class StepList(Static):
         self.refresh_items()
 
     def refresh_items(self):
-        text = Text()
+        rows = []
+        count = len(self.items)
         for index, (message, state) in enumerate(self.items):
-            if index:
-                text.append("\n")
+            last = index == count - 1
             if state == 'done':
-                text.append("  ✓ ", style="bold #34D399")
-                text.append(message)
+                rows.append(ink((" ✓ ", "bold $ok"), (message, "$foreground")))
             elif state == 'failed':
-                text.append("  ✗ ", style="bold #F87171")
-                text.append(message, style="#F87171")
+                rows.append(ink((" ✗ ", "bold $chip-text on $bad"), (f" {message}", "bold $bad")))
             else:
-                text.append(f"  {SPINNER[self.frame]} ", style="bold #38BDF8")
-                text.append(message, style="bold")
+                rows.append(ink((f" {SPINNER[self.frame]} ", "bold $on-signal on $signal"), (f" {message}", "bold $heading")))
+            if not last:
+                rows.append(ink((" │", "$ok" if state == 'done' else "$rule")))
         if not self.items:
-            text.append(tr('  准备中…'), style="#64748B")
-        self.update(text)
+            rows.append(ink((f" {SPINNER[self.frame]} ", "$faint"), (tr('准备中…'), "$faint")))
+        self.update(lines(*rows))

@@ -5,13 +5,12 @@ from __future__ import annotations
 from mscript.i18n import tr
 
 import asyncio
+import time
 import traceback
 
-from rich.text import Text
 from textual import on, work
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
-from textual.screen import Screen
 from textual.widgets import Button, Footer, Input, ProgressBar, RichLog, Static
 
 from ...core import protocols
@@ -19,7 +18,11 @@ from ...core.errors import CommandError, ConfigError, MScriptError
 from ..cards import Card, CardGrid, StepList, Stepper
 from ..dialogs import ConfirmDialog, DeployConfirmDialog, InputDialog, QRDialog
 from ..reporter import LogReporter
-from ..visual import color_for, protocol_highlight, protocol_tags
+from .. import motion
+from ..base import MScreen
+from ..components import Celebration, HintBar, hint_bar
+from ..dialogs import ChoiceDialog
+from ..visual import code_chip, ink, lines, protocol_highlight, protocol_tags
 from ..widgets import FormView, header
 from .common import back_to_dashboard
 
@@ -27,25 +30,20 @@ STEPS = (tr('选择协议'), tr('填写配置'), tr('确认'), tr('部署'))
 
 
 def protocol_card(protocol):
-    text = Text()
-    text.append("● ", style=color_for(protocol.name))
-    text.append(protocol.name, style='bold')
-    highlight = protocol_highlight(protocol)
-    if highlight:
-        text.append("  ")
-        text.append_text(highlight)
-    text.append("\n")
-    text.append_text(protocol_tags(protocol))
     description = protocol.description.split(' - ', 1)[-1]
-    text.append(f"\n{description}", style='#94A3B8')
-    return text
+    highlight = protocol_highlight(protocol)
+    return lines(ink(code_chip(protocol.key), " ", (protocol.name, "bold $heading"),
+                     "  " if highlight else None, highlight),
+                 protocol_tags(protocol),
+                 ink((description, "$muted")))
 
 
-class ProtocolPickerScreen(Screen):
+class ProtocolPickerScreen(MScreen):
     SUB_TITLE = tr('部署节点')
     BINDINGS = [
-        Binding('escape', 'app.pop_screen', tr('返回')),
+        Binding('escape', 'clear_or_back', tr('返回')),
         Binding('slash', 'search', tr('搜索'), show=False),
+        Binding('h', 'advise', tr('帮我选')),
     ]
 
     def __init__(self, ctx):
@@ -61,12 +59,59 @@ class ProtocolPickerScreen(Screen):
             yield CardGrid(*[Card(p.key, protocol_card(p), id=f"protocol-{p.key}", classes='card protocol-card',
                                   search_text=f"{p.key} {p.name} {p.description} {protocol_tags(p).plain}")
                              for p in protocols.PROTOCOLS], id='protocols', card_width=38, card_height=6)
-        yield Static(id='hint', classes='hint')
+        yield hint_bar()
         yield Footer()
 
     def on_mount(self):
-        self.query_one('#hint', Static).update(tr('方向键选择 · Enter 或点击确认 · / 搜索'))
+        self.query_one('#hint', Static).update(tr('方向键选择 · Enter 或点击确认 · / 搜索') + " · " + tr('h 帮我选: 回答 3 个问题推荐协议'))
         self.query_one('#protocols', CardGrid).focus_first()
+        motion.stagger(list(self.query('#protocols Card'))[:12], step=0.03, dx=0, dy=1)
+        self.advised = None
+
+    def action_clear_or_back(self):
+        if getattr(self, 'advised', None) is not None or self.query_one('#search', Input).value:
+            self.advised = None
+            self.query_one('#search', Input).value = ''
+            self.grid.filter_keys(None)
+            self.query_one('#hint', HintBar).calm(tr('方向键选择 · Enter 或点击确认 · / 搜索') + " · " + tr('h 帮我选: 回答 3 个问题推荐协议'))
+            self.grid.focus_first()
+            return
+        self.app.pop_screen()
+
+    def action_advise(self):
+        """三个问题: 有没有域名、网络是否稳定、是否经过 CDN → 推荐协议"""
+        questions = (
+            ('domain', tr('有已经解析到这台服务器的域名吗?'),
+             [('yes', tr('有域名(可以申请正式证书)')), ('no', tr('没有域名'))]),
+            ('network', tr('客户端所在的网络怎么样?'),
+             [('stable', tr('比较稳定')), ('lossy', tr('经常丢包、晚高峰很慢'))]),
+            ('cdn', tr('需要经过 CDN(如 Cloudflare)转发吗?'),
+             [('no', tr('不需要, 直连服务器')), ('yes', tr('需要经过 CDN'))]),
+        )
+        answers = {}
+
+        def ask(index):
+            if index >= len(questions):
+                self.apply_advice(answers)
+                return
+            key, title, choices = questions[index]
+
+            def answered(value):
+                if value is None:
+                    return
+                answers[key] = value
+                ask(index + 1)
+            self.app.push_screen(ChoiceDialog(tr('帮我选 · {i}/3').format(i=index + 1), choices, title), answered)
+        ask(0)
+
+    def apply_advice(self, answers):
+        keys = recommend(answers)
+        self.advised = keys
+        count = self.grid.filter_keys(set(keys))
+        names = ", ".join(protocols.get(key).name for key in keys[:4])
+        self.query_one('#hint', HintBar).urgent(tr('推荐 {n} 个协议: {names} · Esc 显示全部').format(n=count, names=names))
+        self.grid.focus_first()
+        motion.stagger(self.grid.cards(), step=0.05, dx=0, dy=1)
 
     @property
     def grid(self):
@@ -100,7 +145,35 @@ class ProtocolPickerScreen(Screen):
         self.app.push_screen(DeployFormScreen(self.ctx, protocols.get(key)))
 
 
-class DeployFormScreen(Screen):
+def recommend(answers):
+    """按回答筛选协议, 返回协议键(推荐程度从高到低)"""
+    from ..visual import protocol_tag_list
+    result = []
+    for protocol in protocols.PROTOCOLS:
+        modes = tuple(protocol.security_modes)
+        tags = {label for label, _ in protocol_tag_list(protocol)}
+        udp = 'UDP' in tags
+        if answers.get('cdn') == 'yes' and "CDN" not in tags:
+            continue
+        if answers.get('domain') == 'no' and modes == ('tls',) and answers.get('network') != 'lossy':
+            continue
+        score = 0
+        if answers.get('network') == 'lossy' and udp:
+            score += 3
+        if answers.get('domain') == 'no' and 'reality' in modes:
+            score += 2
+        if answers.get('domain') == 'yes' and 'tls' in modes:
+            score += 1
+        if protocol.key in ('vless', 'hysteria2', 'shadowsocks', 'anytls'):
+            score += 1
+        if answers.get('network') == 'lossy' and not udp:
+            score -= 1
+        result.append((score, protocol.key))
+    result.sort(key=lambda item: -item[0])
+    return [key for score, key in result if score >= 0][:6] or [key for _, key in result[:4]]
+
+
+class DeployFormScreen(MScreen):
     SUB_TITLE = tr('部署节点')
     BINDINGS = [
         Binding('escape', 'app.pop_screen', tr('返回')),
@@ -113,6 +186,7 @@ class DeployFormScreen(Screen):
         self.protocol = protocol
         self.values = values
         self.error = None
+        self.sub_title = protocol.name
         try:
             self.form_ctx = ctx.form_context()
         except ConfigError as e:
@@ -122,24 +196,49 @@ class DeployFormScreen(Screen):
     def compose(self):
         yield header()
         yield Stepper(STEPS, 1, id='stepper', classes='stepper')
-        title = Text()
-        title.append(f"● {self.protocol.name}", style=f"bold {color_for(self.protocol.name)}")
-        title.append(f"  {self.protocol.description.split(' - ', 1)[-1]}\n", style='#94A3B8')
         highlight = protocol_highlight(self.protocol)
-        if highlight:
-            title.append_text(highlight)
-            title.append(" ")
-        title.append_text(protocol_tags(self.protocol))
+        title = lines(ink(code_chip(self.protocol.key), " ", (self.protocol.name, "bold $heading"),
+                          (f"  {self.protocol.description.split(' - ', 1)[-1]}", "$muted")),
+                      ink(highlight, " " if highlight else None, protocol_tags(self.protocol)))
         yield Static(title, classes='protocol-title')
         if self.error:
-            yield Static(Text(tr('无法读取 config.yaml: {error}').format(error=self.error), style='red'))
+            yield Static(ink((tr('无法读取 config.yaml: {error}').format(error=self.error), "$bad")))
         else:
             yield FormView(self.protocol.form_fields(), self.form_ctx, values=self.values, id='form')
         with Horizontal(classes='buttons'):
-            yield Static(tr('Ctrl+S 部署 · Tab 切换输入项 · 带默认值的项可以不改'), classes='hint button-hint')
+            yield Static(tr('Ctrl+S 部署 · Tab 切换输入项 · 带默认值的项可以不改'), classes='hint button-hint',
+                         id='form-progress')
             yield Button(tr('部署'), variant='primary', id='submit', disabled=bool(self.error))
             yield Button(tr('返回'), id='cancel')
         yield Footer()
+
+    def on_mount(self):
+        self.update_progress()
+
+    def on_input_changed(self):
+        self.update_progress()
+
+    def on_select_changed(self):
+        self.update_progress()
+
+    def on_checkbox_changed(self):
+        self.update_progress()
+
+    def update_progress(self):
+        if self.error:
+            return
+        self.call_after_refresh(self._show_progress)
+
+    def _show_progress(self):
+        form = self.query_one(FormView)
+        done, total = form.progress()
+        label = self.query_one('#form-progress', Static)
+        if total == 0:
+            return
+        parts = [(tr('必填 {done}/{total} ').format(done=done, total=total), "bold $heading" if done < total else "bold $ok"),
+                 ("▮" * done, "$ok"), ("▮" * (total - done), "$track")]
+        parts.append(("  " + tr('Ctrl+S 部署 · Tab 切换输入项 · 带默认值的项可以不改'), "$muted"))
+        label.update(ink(*parts))
 
     @on(Button.Pressed, '#submit')
     def _submit(self):
@@ -156,11 +255,12 @@ class DeployFormScreen(Screen):
         errors = form.validate_all()
         if errors:
             self.notify(tr('有 {v0} 项需要修改').format(v0=len(errors)), severity='error')
+            self._show_progress()
             return
         self.app.push_screen(DeployProgressScreen(self.ctx, self.protocol, form.visible_values()))
 
 
-class DeployProgressScreen(Screen):
+class DeployProgressScreen(MScreen):
     """执行部署并显示进度; 失败时返回上一屏可以修改表单后重试"""
 
     SUB_TITLE = tr('部署节点')
@@ -174,18 +274,20 @@ class DeployProgressScreen(Screen):
         self.running = True
         self.succeeded = False
         self.result = None
+        self.sub_title = protocol.name
 
     def compose(self):
         yield header()
         yield Stepper(STEPS, 2, id='stepper', classes='stepper')
-        yield Static(Text.assemble((tr('正在准备部署 '), 'bold'), (self.protocol.name, 'bold #38BDF8'), " …"),
-                     id='state', classes='panel')
+        yield Static(ink((tr('正在准备部署 '), "bold $heading"), code_chip(self.protocol.key), " ",
+                         (self.protocol.name, "bold $heading"), " …"), id='state', classes='panel')
         with Horizontal(id='progress-main'):
             with Vertical(id='steps-box'):
                 yield StepList(id='steps')
                 yield ProgressBar(id='download', show_eta=False)
             yield RichLog(id='log', wrap=True, markup=False)
         with Horizontal(classes='buttons'):
+            yield Static(id='elapsed', classes='hint button-hint')
             yield Button(tr('查看节点'), variant='primary', id='view', disabled=True)
             yield Button(tr('显示二维码'), id='qr', disabled=True)
             yield Button(tr('返回'), id='back', disabled=True)
@@ -195,7 +297,13 @@ class DeployProgressScreen(Screen):
         self.query_one('#steps-box').border_title = tr('步骤')
         self.query_one('#log').border_title = tr('详细日志')
         self.query_one('#download').display = False
+        self.started = time.monotonic()
+        self.clock = self.set_interval(0.5, self.tick)
         self.run_deploy()
+
+    def tick(self):
+        seconds = int(time.monotonic() - self.started)
+        self.query_one('#elapsed', Static).update(ink((tr('已用时 '), "$muted"), (f"{seconds // 60}:{seconds % 60:02d}", "bold $heading")))
 
     @work(exclusive=True, group='deploy')
     async def run_deploy(self):
@@ -242,17 +350,26 @@ class DeployProgressScreen(Screen):
 
     def finish(self, succeeded, message):
         self.running = False
+        self.clock.pause()
+        self.tick()
         self.succeeded = succeeded
         self.query_one('#steps', StepList).finish(succeeded)
         stepper = self.query_one('#stepper', Stepper)
+        panel = self.query_one('#state', Static)
         if succeeded:
+            self.app.set_service_state(self.values.get('method') or 'systemd', True)
             stepper.set_current(len(STEPS))
-            state = Text.assemble(("✓ ", 'bold #34D399'), (message, 'bold #34D399'),
-                                  (tr('\n点「查看节点」复制客户端配置, 或点「显示二维码」用手机扫码导入'), '#94A3B8'))
+            state = lines(ink((" ✓ ", "bold $surface on $ok"), (f" {message}", "bold $ok")),
+                          ink((tr('点「查看节点」复制客户端配置, 或点「显示二维码」用手机扫码导入'), "$muted")))
+            motion.flash(panel, "$ok", strength=0.3, level='full')
+            self.mount(Celebration(), after=panel)
         else:
             stepper.set_current(stepper.current, failed=True)
-            state = Text.assemble(("✗ ", 'bold #F87171'), (message, 'bold #F87171'))
-        self.query_one('#state', Static).update(state)
+            state = ink((" ✗ ", "bold $chip-text on $bad"), (f" {message}", "bold $bad"))
+            motion.shake(panel)
+        panel.set_class(succeeded, '-success')
+        panel.set_class(not succeeded, '-failed')
+        panel.update(state)
         self.query_one('#view', Button).disabled = not succeeded
         self.query_one('#qr', Button).disabled = not (succeeded and self.result and self.result.artifacts.uris)
         back = self.query_one('#back', Button)

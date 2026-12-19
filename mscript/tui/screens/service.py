@@ -10,7 +10,6 @@ from rich.text import Text
 from textual import on, work
 from textual.binding import Binding
 from textual.containers import Horizontal, VerticalScroll
-from textual.screen import Screen
 from textual.widgets import Button, Footer, Input, RichLog, Static
 from textual.worker import get_current_worker
 
@@ -18,23 +17,69 @@ from ...core.errors import CommandError
 from ...system import service, uninstall
 from ..dialogs import ConfirmDialog, UninstallDialog
 from ..reporter import LogReporter
+from .. import motion
+from ..base import MScreen
+from ..theme import tone
+from ..visual import ink
 from ..widgets import header
 from .common import back_to_dashboard
 from .dashboard import status_text
 
 
 LEVEL_PATTERN = re.compile(r'level=(\w+)|\b(DEBUG|INFO|WARN(?:ING)?|ERROR|FATAL)\b', re.IGNORECASE)
-LEVEL_STYLES = {'debug': '#64748B', 'info': '#38BDF8', 'warning': 'bold #FBBF24', 'error': 'bold #F87171',
-                'fatal': 'bold #F87171'}
-# mihomo 的连接日志: [TCP] 来源 --> 目标 match 规则 using 出站
+# 等级 → 语义色
+LEVEL_TONES = {'debug': ('faint', False), 'info': ('info', False), 'warning': ('warn', True), 'error': ('bad', True),
+               'fatal': ('bad', True)}
+# mihomo 的连接日志: [TCP] 来源 --> 目标 match 规则 using 出站; (正则, 语义色, 加粗)
 HIGHLIGHTS = (
-    (re.compile(r'\[(TCP|UDP)\]'), 'bold #A78BFA'),
-    (re.compile(r'-->'), '#64748B'),
-    (re.compile(r'(?<=--> )[^\s]+'), 'bold #E2E8F0'),
-    (re.compile(r'(?<=match )[^\s]+'), '#F472B6'),
-    (re.compile(r'(?<=using )[^\s]+'), 'bold #34D399'),
-    (re.compile(r'time="[^"]*"'), '#64748B'),
+    (re.compile(r'\[(TCP|UDP)\]'), 'info', True),
+    (re.compile(r'-->'), 'faint', False),
+    (re.compile(r'(?<=--> )[^\s]+'), 'heading', True),
+    (re.compile(r'(?<=match )[^\s]+'), 'muted', False),
+    (re.compile(r'(?<=using )[^\s]+'), 'ok', True),
+    (re.compile(r'time="[^"]*"'), 'faint', False),
 )
+
+
+def level_style(level):
+    name, bold = LEVEL_TONES.get(level, ('foreground', False))
+    return f"{'bold ' if bold else ''}{tone(name)}"
+
+
+CONNECTION = re.compile(r'--> (\S+?)(?::\d+)? match \S+ using (\S+?)(?:\[|"|$)')
+BUCKET = 5          # 活动统计每格的秒数
+BUCKETS = 24
+
+
+class LogStats:
+    """日志统计: 最近 2 分钟每 5 秒的条数(按等级)、热门目标和出站"""
+
+    def __init__(self):
+        self.buckets = {}
+        self.hosts = {}
+        self.outbounds = {}
+
+    def add(self, line, now):
+        index = int(now // BUCKET)
+        level = log_level(line) or 'info'
+        counts = self.buckets.setdefault(index, {})
+        counts[level] = counts.get(level, 0) + 1
+        for old in [key for key in self.buckets if key < index - BUCKETS]:
+            del self.buckets[old]
+        match = CONNECTION.search(line)
+        if match:
+            host, outbound = match.group(1), match.group(2)
+            self.hosts[host] = self.hosts.get(host, 0) + 1
+            self.outbounds[outbound] = self.outbounds.get(outbound, 0) + 1
+
+    def series(self, now, levels):
+        index = int(now // BUCKET)
+        return [sum(self.buckets.get(i, {}).get(level, 0) for level in levels)
+                for i in range(index - BUCKETS + 1, index + 1)]
+
+    @staticmethod
+    def top(counts, n=6):
+        return sorted(counts.items(), key=lambda item: -item[1])[:n]
 
 
 def log_level(line):
@@ -47,21 +92,21 @@ def log_level(line):
 
 def log_line(line, query=''):
     """一行日志着色: 等级、连接方向、规则和出站; query 高亮筛选关键字"""
-    text = Text(line)
+    text = Text(line, style=tone('foreground'))
     level = log_level(line)
     if level in ('warning', 'error', 'fatal'):
-        text.stylize(LEVEL_STYLES[level].replace('bold ', ''))
+        text.stylize(level_style(level).replace('bold ', ''))
     for match in LEVEL_PATTERN.finditer(line):
-        text.stylize(LEVEL_STYLES.get(log_level(match.group(0)) or '', ''), match.start(), match.end())
-    for pattern, style in HIGHLIGHTS:
+        text.stylize(level_style(log_level(match.group(0)) or ''), match.start(), match.end())
+    for pattern, name, bold in HIGHLIGHTS:
         for match in pattern.finditer(line):
-            text.stylize(style, match.start(), match.end())
+            text.stylize(f"{'bold ' if bold else ''}{tone(name)}", match.start(), match.end())
     if query:
-        text.highlight_words([query], style='bold #0B1120 on #FBBF24', case_sensitive=False)
+        text.highlight_words([query], style=f"bold {tone('on-signal')} on {tone('signal')}", case_sensitive=False)
     return text
 
 
-class ServiceScreen(Screen):
+class ServiceScreen(MScreen):
     SUB_TITLE = tr('服务管理')
     BINDINGS = [
         Binding('escape', 'app.pop_screen', tr('返回')),
@@ -78,7 +123,7 @@ class ServiceScreen(Screen):
     def compose(self):
         yield header()
         yield Static(tr('服务管理'), classes='screen-title')
-        yield Static(id='info', classes='panel')
+        yield Static(ink((tr('正在读取服务状态…'), "$muted")), id='info', classes='panel')
         with VerticalScroll(id='output-box'):
             yield Static(id='output', markup=False)
         with Horizontal(classes='buttons'):
@@ -89,6 +134,8 @@ class ServiceScreen(Screen):
         yield Footer()
 
     def on_mount(self):
+        self.query_one('#info').border_title = tr('运行状态')
+        self.query_one('#output-box').border_title = tr('服务详情')
         self.action_refresh()
 
     @on(Button.Pressed)
@@ -105,7 +152,11 @@ class ServiceScreen(Screen):
 
     def _show(self, info, output):
         self.query_one('#info', Static).update(info)
-        self.query_one('#output', Static).update(Text(output))
+        self.query_one('#output', Static).update(Text(output, style=tone('foreground')))
+        motion.flash(self.query_one('#info'), "$info", strength=0.18)
+
+    def restyle(self):
+        self.action_refresh()
 
     def action_restart(self):
         method = self.ctx.deployment()
@@ -146,7 +197,7 @@ class ServiceScreen(Screen):
             self.app.push_screen(UninstallScreen(self.ctx, plan, choice))
 
 
-class UninstallScreen(Screen):
+class UninstallScreen(MScreen):
     SUB_TITLE = tr('卸载')
     BINDINGS = [Binding('escape', 'back', tr('返回'))]
 
@@ -185,8 +236,8 @@ class UninstallScreen(Screen):
 
     def finish(self, ok):
         self.running = False
-        message, style = (tr('卸载完成'), 'bold green') if ok else (tr('卸载未完成, 详见日志'), 'bold red')
-        self.query_one('#state', Static).update(Text(message, style=style))
+        message, style = (tr('卸载完成'), "bold $ok") if ok else (tr('卸载未完成, 详见日志'), "bold $bad")
+        self.query_one('#state', Static).update(ink((message, style)))
         self.query_one('#back', Button).disabled = False
 
     @on(Button.Pressed, '#back')
@@ -197,7 +248,7 @@ class UninstallScreen(Screen):
             back_to_dashboard(self.app)
 
 
-class LogScreen(Screen):
+class LogScreen(MScreen):
     """实时日志(journalctl -f / docker logs -f): 按等级着色, 筛选, 暂停, 只看警告和错误"""
 
     SUB_TITLE = tr('实时日志')
@@ -219,24 +270,30 @@ class LogScreen(Screen):
         self.pending = 0
         self.only_warnings = False
         self.query_text = ''
+        self.stats = LogStats()
 
     def compose(self):
         yield header()
         with Horizontal(id='log-bar'):
             yield Static(id='log-status')
             yield Input(placeholder=tr('/ 筛选: 输入关键字, 如域名、IP、出站名'), id='log-filter')
-        yield RichLog(id='log', wrap=True, markup=False, max_lines=self.MAX_LINES)
+        with Horizontal(id='log-main'):
+            yield RichLog(id='log', wrap=True, markup=False, max_lines=self.MAX_LINES)
+            yield Static(id='log-side', classes='panel')
         yield Footer()
 
     def on_mount(self):
         self.update_status()
+        self.query_one('#log-side').border_title = tr('最近 2 分钟')
+        self.update_side()
+        self.set_interval(1.0, self.update_side)
         method = self.ctx.deployment()
         log = self.query_one('#log', RichLog)
         log.focus()
         if not method:
-            log.write(Text(tr('未检测到 mihomo 部署'), style='yellow'))
+            log.write(Text(tr('未检测到 mihomo 部署'), style=tone('warn')))
             return
-        log.write(Text(" ".join(service.log_command(method)), style='dim'))
+        log.write(Text(" ".join(service.log_command(method)), style=tone('faint')))
         self.follow(method)
 
     @work(thread=True, exclusive=True, group='logs')
@@ -245,7 +302,7 @@ class LogScreen(Screen):
         try:
             self.stream = service.open_logs(method, self.ctx.runner)
         except CommandError as e:
-            self.app.call_from_thread(log.write, Text(str(e), style='red'))
+            self.app.call_from_thread(log.write, Text(str(e), style=tone('bad')))
             return
         worker = get_current_worker()
         for line in self.stream:
@@ -255,7 +312,37 @@ class LogScreen(Screen):
 
     # ============================= 显示 =============================
 
+    def on_resize(self):
+        self.set_class((self.size.width or self.app.size.width) < 110, '-narrow')
+
+    def update_side(self):
+        """侧栏: 按等级的活动柱图、热门目标、热门出站"""
+        import time
+        from ..charts import sparkline
+        from ..visual import code_chip, lines as content_lines
+        now = time.time()
+        stats = self.stats
+        rows = [ink((tr('活动'), "bold $heading")),
+                ink(("info ", "$muted"), sparkline(stats.series(now, ('info', 'debug')), BUCKETS, "$info")),
+                ink(("warn ", "$muted"), sparkline(stats.series(now, ('warning',)), BUCKETS, "$warn")),
+                ink(("err  ", "$muted"), sparkline(stats.series(now, ('error', 'fatal')), BUCKETS, "$bad")),
+                ink("")]
+        rows.append(ink((tr('热门目标'), "bold $heading")))
+        top_hosts = stats.top(stats.hosts)
+        peak = top_hosts[0][1] if top_hosts else 1
+        for host, count in top_hosts:
+            rows.append(ink((f"{host[:22]:<22} ", "$foreground"), ("▮" * max(1, round(count / peak * 6)), "$info"),
+                            (f" {count}", "$muted")))
+        if not top_hosts:
+            rows.append(ink((tr('还没有连接日志'), "$faint")))
+        rows += [ink(""), ink((tr('热门出站'), "bold $heading"))]
+        for outbound, count in stats.top(stats.outbounds, 5):
+            rows.append(ink(code_chip(outbound), (f" {outbound[:16]:<16}", "$heading"), (f" {count}", "$muted")))
+        self.query_one('#log-side', Static).update(content_lines(*rows))
+
     def add_line(self, line):
+        import time
+        self.stats.add(line, time.time())
         self.lines.append(line)
         if len(self.lines) > self.MAX_LINES:
             del self.lines[:len(self.lines) - self.MAX_LINES]
@@ -281,19 +368,19 @@ class LogScreen(Screen):
         self.update_status()
 
     def update_status(self):
-        text = Text()
+        parts = []
         if self.paused:
-            text.append(tr(' ⏸ 已暂停 '), style='bold #0B1120 on #FBBF24')
+            parts.append((tr(' ⏸ 已暂停 '), "bold $on-signal on $signal"))
             if self.pending:
-                text.append(tr('  {pending} 条新日志').format(pending=self.pending), style='#FBBF24')
+                parts.append((tr('  {pending} 条新日志').format(pending=self.pending), "bold $warn"))
         else:
-            text.append(tr(' ● 实时 '), style='bold #0B1120 on #34D399')
+            parts.append((tr(' ● 实时 '), "bold $surface on $ok"))
         if self.only_warnings:
-            text.append(tr('  只看警告和错误'), style='bold #F87171')
+            parts.append((tr('  只看警告和错误'), "bold $bad"))
         if self.query_text:
-            text.append(tr('  筛选: {query_text}').format(query_text=self.query_text), style='bold #38BDF8')
-        text.append(tr('  共 {v0} 条').format(v0=len(self.lines)), style='#64748B')
-        self.query_one('#log-status', Static).update(text)
+            parts.append((tr('  筛选: {query_text}').format(query_text=self.query_text), "bold $info"))
+        parts.append((tr('  共 {v0} 条').format(v0=len(self.lines)), "$muted"))
+        self.query_one('#log-status', Static).update(ink(*parts))
 
     # ============================= 操作 =============================
 
@@ -327,6 +414,9 @@ class LogScreen(Screen):
 
     def on_unmount(self):
         self.stop()
+
+    def restyle(self):
+        self.redraw()
 
     def action_clear(self):
         self.lines = []

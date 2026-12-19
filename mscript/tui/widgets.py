@@ -18,6 +18,9 @@ from textual.widgets.option_list import OptionDoesNotExist
 from textual.widgets.selection_list import Selection
 
 from ..core import forms
+from . import motion
+from .components import section_title
+from .visual import ink
 
 # 上下两个模块合成一个字符: (上, 下) → 字符
 HALF_BLOCKS = {(True, True): '█', (True, False): '▀', (False, True): '▄', (False, False): ' '}
@@ -145,11 +148,12 @@ class FormView(VerticalScroll):
                 section = f.section
                 section_id = f"section-{len(self.sections)}"
                 self.sections[section_id] = []
-                yield Static(section, classes='form-section', id=section_id)
+                yield Static(section_title(section), classes='form-section', id=section_id)
             self.sections[section_id].append(f.key)
             with Vertical(classes='form-row', id=f"row-{f.key}"):
                 with Horizontal(classes='form-line'):
-                    yield Label(f.label, classes='form-label')
+                    label = ink(f.label, (" *", "bold $signal")) if getattr(f, 'required', False) else ink(f.label)
+                    yield Label(label, classes='form-label')
                     yield self._make_input(f)
                 if f.help:
                     yield Static(f.help, classes='form-help', markup=False)
@@ -276,8 +280,9 @@ class FormView(VerticalScroll):
 
     def _show_error(self, key, message):
         error = self.query_one(f"#error-{key}", Static)
-        error.update(message or '')
+        error.update(ink(("✗ ", "bold $bad"), (message, "$bad")) if message else '')
         error.display = bool(message)
+        self.query_one(f"#row-{key}").set_class(bool(message), '-invalid')
 
     # ============================= 对外 =============================
 
@@ -289,8 +294,24 @@ class FormView(VerticalScroll):
         if errors:
             first = next(f.key for f in self.fields if f.key in errors)
             self.query_one(f"#field-{first}").focus(scroll_visible=False)
-            self.scroll_to_widget(self.query_one(f"#row-{first}"))
+            row = self.query_one(f"#row-{first}")
+            self.scroll_to_widget(row)
+            motion.shake(row)
+            for key in errors:
+                motion.flash(self.query_one(f"#row-{key}"), "$bad", strength=0.25)
         return errors
+
+    def progress(self):
+        """显示中的必填项: (已正确填写的数量, 总数)"""
+        visible = forms.visible_fields(self.fields, self.values)
+        required = [f for f in visible if getattr(f, 'required', False)]
+        done = 0
+        for f in required:
+            value = self.values.get(f.key)
+            if value in (None, '', []) or forms.validate_field(f, self.values, self.ctx):
+                continue
+            done += 1
+        return done, len(required)
 
     def visible_values(self):
         return forms.visible_values(self.fields, self.values)
@@ -317,6 +338,6 @@ class FormView(VerticalScroll):
 
 
 def header():
-    """所有页面共用的标题栏(带时钟)"""
-    from textual.widgets import Header
-    return Header(show_clock=True, icon='◆')
+    """所有页面共用的顶栏"""
+    from .components import header as app_header
+    return app_header()

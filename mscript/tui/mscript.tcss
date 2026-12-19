@@ -1,43 +1,109 @@
+/* 基础: 方角、色块与分隔线; 选中和焦点用信号黄 */
+
 Screen {
     background: $background;
+}
+
+ModalScreen {
+    background: $background 75%;
 }
 
 .screen-title {
     height: auto;
     padding: 0 1;
+    margin-top: 1;
     text-style: bold;
-    color: $accent;
+    color: $heading;
+    border-left: outer $signal;
 }
 
 .panel {
     height: auto;
-    border: round $primary 60%;
+    border: solid $rule;
+    border-title-color: $heading;
+    border-title-style: bold;
     background: $surface;
     padding: 0 1;
-}
-
-DataTable {
-    background: $surface;
-}
-
-DataTable > .datatable--header {
-    background: $panel;
-    color: $primary;
-    text-style: bold;
-}
-
-Footer {
-    background: $panel;
 }
 
 .hint {
     height: auto;
     padding: 0 1;
-    color: $text-muted;
+    color: $muted;
 }
 
 #items, #rules, #keys, #backups {
     height: 1fr;
+}
+
+/* 按钮: 实心方块; 主按钮为反色, 焦点为信号黄 */
+
+Button {
+    min-width: 12;
+    height: 3;
+    border: block $panel;
+    background: $panel;
+    color: $heading;
+    text-style: bold;
+    &:hover {
+        border: block $rule;
+        background: $rule;
+    }
+    &.-active {
+        tint: $background 30%;
+    }
+    &:focus {
+        border: block $signal;
+        background: $signal;
+        color: $on-signal;
+        text-style: bold;
+    }
+    &.-primary {
+        border: block $heading;
+        background: $heading;
+        color: $surface;
+        &:hover {
+            border: block $muted;
+            background: $muted;
+        }
+        &:focus {
+            border: block $signal;
+            background: $signal;
+            color: $on-signal;
+        }
+    }
+    &.-success {
+        border: block $ok;
+        background: $ok;
+        color: $surface;
+        &:focus {
+            border: block $signal;
+            background: $signal;
+            color: $on-signal;
+        }
+    }
+    &.-error {
+        border: block $bad;
+        background: $bad;
+        color: $chip-text;
+        &:hover {
+            border: block $error-darken-1;
+            background: $error-darken-1;
+        }
+        &:focus {
+            border: tall $signal;
+            background: $bad;
+            color: $chip-text;
+            text-style: bold underline;
+        }
+    }
+    &:disabled {
+        border: block $panel;
+        background: $panel;
+        color: $faint;
+        text-style: none;
+        text-opacity: 100%;
+    }
 }
 
 .buttons {
@@ -50,6 +116,146 @@ Footer {
     margin-left: 1;
 }
 
+/* 表格 */
+
+DataTable {
+    background: $surface;
+    scrollbar-size-vertical: 1;
+}
+
+DataTable > .datatable--header {
+    background: $surface;
+    color: $muted;
+    text-style: bold;
+}
+
+DataTable > .datatable--even-row {
+    background: $panel 35%;
+}
+
+DataTable:focus {
+    background-tint: transparent;
+}
+
+DataTable:focus > .datatable--header {
+    background-tint: transparent;
+}
+
+/* 输入 */
+
+Input {
+    border: tall $rule;
+    background: $surface;
+    &:focus {
+        border: tall $focus;
+        background-tint: transparent;
+    }
+}
+
+Input.-textual-compact {
+    background: $panel;
+}
+
+Input.-textual-compact:focus {
+    background: $panel;
+    background-tint: $signal 12%;
+}
+
+Select.-textual-compact > SelectCurrent {
+    background: $panel;
+}
+
+Select.-textual-compact:focus > SelectCurrent {
+    background-tint: $signal 12%;
+}
+
+SelectOverlay {
+    border: solid $focus;
+    background: $surface;
+}
+
+OptionList {
+    border: solid $rule;
+    background: $surface;
+    &:focus {
+        border: solid $focus;
+        background-tint: transparent;
+    }
+}
+
+TextArea {
+    border: solid $rule;
+    background: $surface;
+    &:focus {
+        border: solid $focus;
+    }
+}
+
+Footer {
+    background: $surface;
+}
+
+Footer FooterKey .footer-key--key {
+    text-style: bold;
+}
+
+Tooltip {
+    background: $heading;
+    color: $surface;
+    border: none;
+    padding: 0 1;
+}
+
+/* 通知: 方角, 左侧色条 */
+
+Toast {
+    background: $surface;
+    border-left: outer $info;
+    padding: 0 1;
+    width: 60;
+    max-width: 80%;
+}
+
+Toast.-information {
+    border-left: outer $ok;
+}
+
+Toast.-warning {
+    border-left: outer $warn;
+}
+
+Toast.-error {
+    border-left: outer $bad;
+}
+
+Toast .toast--title {
+    text-style: bold;
+}
+
+/* 标签页 */
+
+Tabs {
+    background: $surface;
+}
+
+Tab {
+    color: $muted;
+    text-style: bold;
+}
+
+Tab.-active {
+    color: $heading;
+}
+
+Tab:hover {
+    color: $heading;
+}
+
+Underline > .underline--bar {
+    color: $signal;
+    background: $rule;
+}
+
 /* 表单 */
 
 FormView {
@@ -60,14 +266,18 @@ FormView {
 .form-section {
     height: auto;
     margin-top: 1;
-    border-bottom: solid $primary;
-    text-style: bold;
-    color: $accent;
+    padding-bottom: 0;
+    border-bottom: solid $rule;
 }
 
 .form-row {
     height: auto;
     margin-top: 1;
+    border-left: blank;
+}
+
+.form-row.-invalid {
+    border-left: outer $bad;
 }
 
 .form-line {
@@ -77,6 +287,7 @@ FormView {
 .form-label {
     width: 26;
     padding: 0 1;
+    color: $heading;
 }
 
 .form-line Input, .form-line Select, .form-line SelectionList {
@@ -86,29 +297,39 @@ FormView {
 .form-line SelectionList {
     height: auto;
     max-height: 12;
-}
-
-.form-line Input {
-    background: $boost;
+    background: $panel;
 }
 
 .form-help {
     height: auto;
     padding-left: 27;
-    color: $text-muted;
+    color: $muted;
 }
 
 .form-error {
     height: auto;
     padding-left: 27;
-    color: $error;
+    color: $bad;
+}
+
+.pipeline {
+    height: auto;
+    padding: 0 1;
+    margin: 1 0;
 }
 
 /* 进度与日志 */
 
 #log, #output-box, #diff-box {
     height: 1fr;
-    border: round $primary;
+    border: solid $rule;
+    border-title-color: $heading;
+    border-title-style: bold;
+    background: $surface;
+}
+
+#log:focus, #output-box:focus, #diff-box:focus {
+    border: solid $focus;
 }
 
 #editor {
@@ -117,7 +338,7 @@ FormView {
 
 /* 对话框 */
 
-ConfirmDialog, InputDialog, DeployConfirmDialog, UninstallDialog, ChoiceDialog, ImportDialog {
+ConfirmDialog, InputDialog, DeployConfirmDialog, UninstallDialog, ChoiceDialog, ImportDialog, UISettingsDialog {
     align: center middle;
 }
 
@@ -126,9 +347,13 @@ ConfirmDialog, InputDialog, DeployConfirmDialog, UninstallDialog, ChoiceDialog, 
     max-width: 95%;
     height: auto;
     max-height: 90%;
-    border: thick $primary;
-    background: $panel;
-    padding: 1 2;
+    border: thick $heading;
+    background: $surface;
+    padding: 0 2 1 2;
+}
+
+.dialog.-danger {
+    border: thick $bad;
 }
 
 .dialog-wide {
@@ -136,7 +361,8 @@ ConfirmDialog, InputDialog, DeployConfirmDialog, UninstallDialog, ChoiceDialog, 
 }
 
 .dialog-title {
-    margin-bottom: 1;
+    width: 100%;
+    margin: 1 0;
     text-style: bold;
 }
 
@@ -150,9 +376,17 @@ ConfirmDialog, InputDialog, DeployConfirmDialog, UninstallDialog, ChoiceDialog, 
     max-height: 28;
 }
 
+.dialog .form-line {
+    margin-bottom: 1;
+}
+
+.dialog .form-label {
+    width: 14;
+}
+
 .warning {
     height: auto;
-    color: $warning;
+    color: $warn;
 }
 
 /* 节点详情 */
@@ -168,6 +402,7 @@ ConfirmDialog, InputDialog, DeployConfirmDialog, UninstallDialog, ChoiceDialog, 
 .uri {
     height: auto;
     margin-top: 1;
+    color: $info;
 }
 
 .qr {
@@ -193,19 +428,27 @@ ConfirmDialog, InputDialog, DeployConfirmDialog, UninstallDialog, ChoiceDialog, 
 
 .card {
     height: 100%;
-    border: round $panel-lighten-2;
+    border: solid $rule;
     background: $surface;
     padding: 0 1;
 }
 
 .card:hover {
-    border: round $primary 70%;
-    background: $boost;
+    border: solid $muted;
+    background: $panel;
 }
 
 .card:focus {
-    border: round $accent;
-    background: $boost;
+    border: heavy $focus;
+    background: $panel;
+}
+
+.card.-recommended {
+    border: solid $signal;
+}
+
+.card.-recommended:focus {
+    border: heavy $signal;
 }
 
 .section-title {
@@ -223,19 +466,24 @@ ConfirmDialog, InputDialog, DeployConfirmDialog, UninstallDialog, ChoiceDialog, 
 
 #draft-bar {
     height: auto;
-    border: round $success 60%;
     background: $surface;
+    border-left: outer $ok;
     padding: 0 1;
-    margin: 0 1;
+    margin: 1 1 0 1;
 }
 
 #draft-bar.-dirty {
-    border: round $warning;
+    background: $signal;
+    border-left: outer $heading;
+}
+
+#draft-bar.-dirty #draft {
+    color: $on-signal;
 }
 
 #draft {
     width: 1fr;
-    height: auto;
+    height: 3;
     content-align: left middle;
 }
 
@@ -256,7 +504,7 @@ ConfirmDialog, InputDialog, DeployConfirmDialog, UninstallDialog, ChoiceDialog, 
     height: auto;
     margin: 1 1 0 1;
     padding: 0 1;
-    border-left: thick $accent;
+    border-left: outer $signal;
 }
 
 .button-hint {
@@ -280,10 +528,20 @@ ConfirmDialog, InputDialog, DeployConfirmDialog, UninstallDialog, ChoiceDialog, 
     height: 1fr;
 }
 
+#state.-success {
+    border: solid $ok;
+}
+
+#state.-failed {
+    border: solid $bad;
+}
+
 #steps-box {
     width: 44;
     height: 100%;
-    border: round $primary 60%;
+    border: solid $rule;
+    border-title-color: $heading;
+    border-title-style: bold;
     background: $surface;
     padding: 1 1;
 }
@@ -298,6 +556,15 @@ ConfirmDialog, InputDialog, DeployConfirmDialog, UninstallDialog, ChoiceDialog, 
 
 #progress-main #log {
     width: 1fr;
+}
+
+ProgressBar Bar > .bar--bar {
+    color: $signal;
+    background: $track;
+}
+
+ProgressBar Bar > .bar--complete {
+    color: $ok;
 }
 
 /* 首页 */
@@ -316,19 +583,19 @@ ConfirmDialog, InputDialog, DeployConfirmDialog, UninstallDialog, ChoiceDialog, 
 #tagline {
     width: 1fr;
     height: 2;
-    padding-left: 4;
+    padding-left: 3;
 }
 
 #cards {
-    height: 7;
+    height: 8;
     padding: 0 1;
 }
 
 .stat-card {
     width: 1fr;
     height: 100%;
-    border: round $primary 50%;
-    border-title-color: $primary;
+    border: solid $rule;
+    border-title-color: $heading;
     border-title-style: bold;
     background: $surface;
     padding: 0 1;
@@ -337,18 +604,11 @@ ConfirmDialog, InputDialog, DeployConfirmDialog, UninstallDialog, ChoiceDialog, 
 
 #card-nodes {
     margin-right: 0;
-    border: round $accent 50%;
-    border-title-color: $accent;
-}
-
-#card-traffic {
-    border: round $secondary 50%;
-    border-title-color: $secondary;
 }
 
 #node-count {
     width: auto;
-    color: $accent;
+    color: $signal;
     margin-right: 2;
 }
 
@@ -357,15 +617,7 @@ ConfirmDialog, InputDialog, DeployConfirmDialog, UninstallDialog, ChoiceDialog, 
 }
 
 #traffic-spark {
-    height: 2;
-}
-
-#traffic-spark > .sparkline--max-color {
-    color: $accent;
-}
-
-#traffic-spark > .sparkline--min-color {
-    color: $primary;
+    height: 4;
 }
 
 #main {
@@ -380,18 +632,18 @@ ConfirmDialog, InputDialog, DeployConfirmDialog, UninstallDialog, ChoiceDialog, 
 
 #nodes {
     height: 1fr;
-    border: round $panel-lighten-2;
+    border: solid $rule;
 }
 
 #nodes:focus {
-    border: round $primary;
+    border: solid $focus;
 }
 
 #welcome {
     height: 1fr;
     padding: 1 1;
+    display: none;
 }
-
 
 #welcome-title {
     height: auto;
@@ -402,8 +654,8 @@ ConfirmDialog, InputDialog, DeployConfirmDialog, UninstallDialog, ChoiceDialog, 
     width: 48;
     height: 100%;
     margin-left: 1;
-    border: round $secondary 60%;
-    border-title-color: $secondary;
+    border: solid $rule;
+    border-title-color: $heading;
     border-title-style: bold;
     background: $surface;
     padding: 0 1;
@@ -417,10 +669,6 @@ ConfirmDialog, InputDialog, DeployConfirmDialog, UninstallDialog, ChoiceDialog, 
 #actions Button {
     margin-right: 1;
     min-width: 14;
-}
-
-#welcome {
-    display: none;
 }
 
 DashboardScreen.-empty #welcome {
@@ -443,8 +691,12 @@ DashboardScreen.-narrow #card-system {
     display: none;
 }
 
-DashboardScreen.-narrow #tagline {
+DashboardScreen.-narrow #logo {
     display: none;
+}
+
+DashboardScreen.-narrow #tagline {
+    padding-left: 0;
 }
 
 /* 分流总览 */
@@ -457,17 +709,23 @@ DashboardScreen.-narrow #tagline {
 #route-tree {
     width: 1fr;
     height: 100%;
-    border: round $primary 60%;
-    border-title-color: $primary;
+    border: solid $rule;
+    border-title-color: $heading;
+    border-title-style: bold;
     background: $surface;
+}
+
+#route-tree:focus {
+    border: solid $focus;
 }
 
 #distribution-box {
     width: 50;
     height: 100%;
     margin-left: 1;
-    border: round $accent 60%;
-    border-title-color: $accent;
+    border: solid $rule;
+    border-title-color: $heading;
+    border-title-style: bold;
     background: $surface;
     padding: 0 1;
 }
@@ -487,6 +745,24 @@ DashboardScreen.-narrow #tagline {
 
 #log-filter {
     width: 50;
+}
+
+#log-main {
+    height: 1fr;
+}
+
+#log-main #log {
+    width: 1fr;
+}
+
+#log-side {
+    width: 40;
+    height: 100%;
+    margin-left: 1;
+}
+
+LogScreen.-narrow #log-side {
+    display: none;
 }
 
 /* 二维码 */
@@ -509,7 +785,7 @@ QRDialog, HelpDialog {
     align-horizontal: center;
 }
 
-/* 开关与多选: ✓ 绿色, ✗ 暗红 */
+/* 开关与多选: 开启为实心绿色块 ✓, 关闭为空槽 ✗ */
 
 Toggle {
     min-width: 12;
@@ -520,34 +796,36 @@ Toggle {
 }
 
 Toggle > .toggle--button {
-    color: $error 80%;
-    background: $panel-lighten-1;
+    color: $muted;
+    background: $track;
 }
 
 Toggle.-on > .toggle--button {
-    color: $background;
-    background: $success;
+    color: $surface;
+    background: $ok;
     text-style: bold;
 }
 
 Toggle:focus > .toggle--button {
-    background: $panel-lighten-2;
+    color: $on-signal;
+    background: $signal;
 }
 
 Toggle.-on:focus > .toggle--button {
-    background: $success-lighten-1;
+    color: $on-signal;
+    background: $signal;
 }
 
 MultiSelect > .selection-list--button,
 MultiSelect > .selection-list--button-highlighted {
-    color: $error 80%;
-    background: $panel-lighten-1;
+    color: $muted;
+    background: $track;
 }
 
 MultiSelect > .selection-list--button-selected,
 MultiSelect > .selection-list--button-selected-highlighted {
-    color: $background;
-    background: $success;
+    color: $surface;
+    background: $ok;
     text-style: bold;
 }
 
@@ -563,8 +841,9 @@ MultiSelect > .selection-list--button-selected-highlighted {
     min-width: 40;
     max-width: 75;
     height: 100%;
-    border: round $accent 60%;
-    border-title-color: $accent;
+    border: solid $rule;
+    border-title-color: $heading;
+    border-title-style: bold;
     background: $surface;
     padding: 0 1;
 }
@@ -573,8 +852,9 @@ MultiSelect > .selection-list--button-selected-highlighted {
     width: 1fr;
     height: 100%;
     margin-left: 1;
-    border: round $primary 60%;
-    border-title-color: $primary;
+    border: solid $rule;
+    border-title-color: $heading;
+    border-title-style: bold;
     background: $surface;
     padding: 0 1;
 }
@@ -586,4 +866,42 @@ MultiSelect > .selection-list--button-selected-highlighted {
 
 #sub-server {
     margin: 1 1 0 1;
+}
+
+/* 实时连接 */
+
+#conn-top {
+    height: 8;
+    padding: 0 1;
+}
+
+#conn-summary {
+    width: 1fr;
+    height: 100%;
+}
+
+#conn-chart {
+    width: 1fr;
+    height: 100%;
+    margin-left: 1;
+}
+
+#conn-bar {
+    height: 3;
+    padding: 0 1;
+}
+
+#conn-status {
+    width: 1fr;
+    height: 3;
+    content-align: left middle;
+}
+
+#conn-filter {
+    width: 50;
+}
+
+#conns {
+    height: 1fr;
+    margin: 0 1;
 }

@@ -9,7 +9,6 @@ from rich.text import Text
 from textual import on
 from textual.binding import Binding
 from textual.containers import Horizontal, VerticalScroll
-from textual.screen import Screen
 from textual.widgets import Button, Footer, Static
 
 from ...core import client_config, subscription, validators, yamlio
@@ -17,6 +16,9 @@ from ...core.errors import ConfigError
 from ...core.forms import Field, text
 from ...core.settings import random_secret
 from ...system import apply
+from .. import motion
+from ..base import MScreen
+from ..visual import ink
 from ..widgets import header
 from .editors import FormScreen
 
@@ -91,7 +93,7 @@ class ClientExportScreen(FormScreen):
                                                  then_subscribe=self.then_subscribe))
 
 
-class ClientPreviewScreen(Screen):
+class ClientPreviewScreen(MScreen):
     SUB_TITLE = tr('客户端配置')
     BINDINGS = [
         Binding('escape', 'app.pop_screen', tr('返回')),
@@ -132,18 +134,19 @@ class ClientPreviewScreen(Screen):
     def action_save(self):
         self.saved = apply.export_named(self.ctx.paths, self.file_name, self.text)
         label = self.query_one('#saved', Static)
-        text = Text.assemble((tr('✓ 已保存到 '), 'green'), str(self.saved))
+        parts = [(tr('✓ 已保存到 '), "bold $ok"), (str(self.saved), "$heading")]
         try:
             config = subscription.load(subscription.config_path(self.ctx.paths.config_dir))
             using = subscription.subscriptions_using(config, self.saved.name)
         except ConfigError:
             using = []
         if using:
-            text.append(tr('\n订阅 {v0} 使用这个文件, 客户端下次更新订阅时会拿到新的配置').format(v0=', '.join(using)), style='#34D399')
+            parts.append((tr('\n订阅 {v0} 使用这个文件, 客户端下次更新订阅时会拿到新的配置').format(v0=', '.join(using)), "$ok"))
         else:
-            text.append(tr('\n可以用 scp 下载后以本地文件导入; 也可以按 b 创建订阅链接, 客户端填写链接即可导入'), style='#94A3B8')
-        label.update(text)
+            parts.append((tr('\n可以用 scp 下载后以本地文件导入; 也可以按 b 创建订阅链接, 客户端填写链接即可导入'), "$muted"))
+        label.update(ink(*parts))
         label.display = True
+        motion.flash(label, "$ok")
         self.notify(tr('已保存到 {saved}').format(saved=self.saved))
         if self.then_subscribe and not using:
             self.then_subscribe = False

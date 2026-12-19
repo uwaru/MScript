@@ -7,12 +7,15 @@ from mscript.i18n import tr
 from rich.text import Text
 from textual import on
 from textual.binding import Binding
-from textual.screen import Screen
 from textual.widgets import DataTable, Footer, Static
 
 from ...core import rules
 from ...core.forms import Field
 from ..dialogs import ConfirmDialog, InputDialog
+from ..base import MScreen
+from ..components import HintBar, hint_bar
+from ..theme import tone
+from ..visual import code_chip_text
 from ..widgets import header
 from .editors import FormScreen
 
@@ -82,7 +85,7 @@ def rule_from(values):
     return rules.Rule(rule_type, '' if rule_type == 'MATCH' else payload, target or '', tuple(params))
 
 
-class RulesScreen(Screen):
+class RulesScreen(MScreen):
     SUB_TITLE = tr('规则')
     BINDINGS = [
         Binding('escape', 'app.pop_screen', tr('返回')),
@@ -111,7 +114,7 @@ class RulesScreen(Screen):
         yield Static(tr('规则从上到下依次匹配, 第一条匹配的规则决定出站; MATCH 匹配所有流量, 应放在最后'),
                      classes='hint')
         yield DataTable(id='rules', cursor_type='row', zebra_stripes=True)
-        yield Static(id='problems', classes='hint')
+        yield hint_bar(id='problems')
         yield Footer()
 
     def on_mount(self):
@@ -138,19 +141,29 @@ class RulesScreen(Screen):
         for index, line in enumerate(lines):
             try:
                 rule = rules.parse(line)
-                cells = [rule.type, rule.payload, rule.target, ",".join(rule.params)]
+                kind = Text(rule.type, style=f"bold {tone('info')}")
+                target = code_chip_text(rule.target) if rule.target else Text("")
+                target.append(f" {rule.target}", style=f"bold {tone('heading')}")
+                cells = [kind, Text(rule.payload, style=tone('foreground')), target,
+                         Text(",".join(rule.params), style=tone('muted'))]
             except ValueError:
-                cells = [line, '', '', '']
-            status = Text("; ".join(problems[index]), style='red') if index in problems else Text("✓", style='green')
-            table.add_row(str(index + 1), *[Text(cell) for cell in cells], status, key=str(index))
+                cells = [Text(line, style=tone('bad')), Text(''), Text(''), Text('')]
+            status = (Text("✗ " + "; ".join(problems[index]), style=tone('bad')) if index in problems
+                      else Text("✓", style=tone('ok')))
+            table.add_row(Text(str(index + 1), style=tone('faint')), *cells, status, key=str(index))
         if lines and current is not None:
             table.move_cursor(row=min(current, len(lines) - 1))
         summary = tr('共 {v0} 条规则').format(v0=len(lines))
+        bar = self.query_one('#problems', HintBar)
         if problems:
             summary += tr(', {v0} 条有问题(应用时 mihomo 校验会失败)').format(v0=len(problems))
-        elif lines and rules.match_index(lines) is None and self.sub is None:
-            summary += tr('; 没有 MATCH 兜底规则, 未匹配的流量直连')
-        self.query_one('#problems', Static).update(summary)
+            bar.urgent(summary)
+        elif not lines:
+            bar.urgent(summary + " · " + tr('按 a 新增规则, 或按 w 用分流向导生成'))
+        else:
+            if rules.match_index(lines) is None and self.sub is None:
+                summary += tr('; 没有 MATCH 兜底规则, 未匹配的流量直连')
+            bar.calm(summary + "  ·  a " + tr('新增') + " · e " + tr('编辑') + " · [ ] " + tr('上移') + "/" + tr('下移'))
 
     def selected_index(self):
         table = self.query_one('#rules', DataTable)

@@ -11,13 +11,17 @@ from rich.text import Text
 from textual import on, work
 from textual.binding import Binding
 from textual.containers import Horizontal, VerticalScroll
-from textual.screen import Screen
 from textual.widgets import Button, DataTable, Footer, Static
 
 from ...core.errors import ConfigError, MScriptError
 from ...system import apply
 from ..cards import Card, CardGrid
 from ..dialogs import ConfirmDialog
+from .. import motion
+from ..base import MScreen
+from ..components import HintBar, hint_bar, section_title
+from ..theme import tone
+from ..visual import TAG_COLORS, ink, lines, relative_time
 from ..widgets import header
 
 # (键, 名称, 说明)
@@ -45,10 +49,10 @@ MODULE_ICONS = {
     'raw': "{}", 'export': "⇩", 'backups': "↺", 'subscription': "⇪",
 }
 MODULE_SECTIONS = (
-    (tr('分流'), ('wizard', 'overview', 'rules', 'rule-providers', 'sub-rules'), "#F472B6"),
-    (tr('出站'), ('proxies', 'proxy-groups', 'proxy-providers'), "#38BDF8"),
-    (tr('基础设置'), ('general', 'dns', 'tun', 'sniffer', 'raw'), "#A78BFA"),
-    (tr('工具'), ('subscription', 'export', 'backups'), "#34D399"),
+    (tr('分流'), ('wizard', 'overview', 'rules', 'rule-providers', 'sub-rules'), "#CF302B"),
+    (tr('出站'), ('proxies', 'proxy-groups', 'proxy-providers'), "#155CCA"),
+    (tr('基础设置'), ('general', 'dns', 'tun', 'sniffer', 'raw'), "#7B3FB5"),
+    (tr('工具'), ('subscription', 'export', 'backups'), "#007555"),
 )
 COUNTED = {'proxies', 'proxy-providers', 'proxy-groups', 'rule-providers', 'sub-rules'}
 MODULE_NAMES = {key: (name, description) for key, name, description in MODULES}
@@ -113,18 +117,66 @@ def diff_stats(diff):
     return added, removed
 
 
+APPLY_STEPS = (tr('预览差异'), tr('mihomo -t 校验'), tr('写入 config.yaml'), tr('重新加载'))
+
+
+def apply_pipeline(current, failed=False, warn=None):
+    """应用修改的流程条: 已完成 ✓ / 当前步骤 / 未开始; failed 时当前步骤标为失败"""
+    parts = []
+    for index, step in enumerate(APPLY_STEPS):
+        if index:
+            parts.append((" ━━━ ", "$ok" if index <= current and not (failed and index == current) else "$rule"))
+        if index < current:
+            symbol, style = ("!", "bold $on-signal on $warn") if warn == index else ("✓", "bold $surface on $ok")
+            parts += [(f" {symbol} ", style), (f" {step}", "$heading")]
+        elif index == current and failed:
+            parts += [(" ✗ ", "bold $chip-text on $bad"), (f" {step}", "bold $bad")]
+        elif index == current:
+            parts += [(f" {index + 1} ", "bold $on-signal on $signal"), (f" {step}", "bold $heading")]
+        else:
+            parts += [(f" {index + 1} ", "$faint on $track"), (f" {step}", "$faint")]
+    return ink(*parts)
+
+
+def diff_summary(diff):
+    """差异摘要: +新增 -删除 行数和比例条, 以及改动的顶层配置段"""
+    added, removed = diff_stats(diff)
+    total = added + removed or 1
+    width = 20
+    plus = round(added / total * width)
+    parts = [(f" +{added} ", "bold $surface on $ok"), " ", (f" -{removed} ", "bold $chip-text on $bad"), "  ",
+             ("█" * plus, "$ok"), ("█" * (width - plus), "$bad")]
+    sections = changed_sections(diff)
+    if sections:
+        parts += [("   " + tr('改动的部分: '), "$muted"), (", ".join(sections), "bold $heading")]
+    return ink(*parts)
+
+
+def changed_sections(diff):
+    """差异涉及的顶层配置键(按出现顺序)"""
+    import re
+    sections, current = [], None
+    for line in diff.splitlines():
+        if line.startswith(('+++', '---', '@@')):
+            continue
+        body = line[1:] if line[:1] in '+- ' else line
+        match = re.match(r'^([A-Za-z0-9_-]+):', body)
+        if match:
+            current = match.group(1)
+        if line[:1] in '+-' and current and current not in sections:
+            sections.append(current)
+    return sections[:8]
+
+
 def module_card(key, count, color):
     name, description = MODULE_NAMES[key]
-    text = Text()
-    text.append(f"{MODULE_ICONS[key]} ", style=f"bold {color}")
-    text.append(name, style='bold')
+    head = [(f" {MODULE_ICONS[key]} ", f"bold $chip-text on {color}"), (f" {name}", "bold $heading")]
     if count is not None:
-        text.append(f"  {count}", style=f"bold {color}")
-    text.append(f"\n{description}", style='#94A3B8')
-    return text
+        head.append((f"  {count}", "bold $signal" if count else "$faint"))
+    return lines(ink(*head), ink((description, "$muted")))
 
 
-class ConfigHubScreen(Screen):
+class ConfigHubScreen(MScreen):
     SUB_TITLE = tr('配置模块')
     BINDINGS = [
         Binding('escape', 'app.pop_screen', tr('返回')),
@@ -146,7 +198,7 @@ class ConfigHubScreen(Screen):
     def compose(self):
         yield header()
         if self.error:
-            yield Static(Text(tr('无法读取 config.yaml: {error}').format(error=self.error), style='red'), classes='panel')
+            yield Static(ink((tr('无法读取 config.yaml: {error}').format(error=self.error), "$bad")), classes='panel')
             yield Footer()
             return
         with Horizontal(id='draft-bar'):
@@ -155,16 +207,21 @@ class ConfigHubScreen(Screen):
             yield Button(tr('放弃 (x)'), variant='error', id='draft-discard')
         with VerticalScroll(id='modules'):
             for title, keys, color in MODULE_SECTIONS:
-                yield Static(Text(f"▍{title}", style=f"bold {color}"), classes='section-title')
+                yield Static(section_title(title, color), classes='section-title')
                 yield CardGrid(*[Card(key, '', id=f"module-{key}", classes='card module-card') for key in keys],
                                card_width=36, card_height=5, classes='module-grid')
-        yield Static(tr('修改先保存在草稿中; 按 a 预览差异、用 mihomo -t 校验后写入 config.yaml 并重新加载 · 方向键选择模块, Enter 打开'), classes='hint')
+        yield hint_bar()
         yield Footer()
 
     def on_mount(self):
         if not self.error:
+            self.query_one('#hint', Static).update(tr('修改先保存在草稿中; 按 a 预览差异、用 mihomo -t 校验后写入 config.yaml 并重新加载 · 方向键选择模块, Enter 打开'))
             self.refresh_view()
             self.query_one('.module-grid', CardGrid).focus_first()
+
+    def restyle(self):
+        if not self.error:
+            self.refresh_view()
 
     def on_screen_resume(self):
         if not self.error:
@@ -190,12 +247,12 @@ class ConfigHubScreen(Screen):
         self.query_one('#draft-discard').display = dirty
         if dirty:
             added, removed = diff_stats(session.diff())
-            draft.update(Text.assemble((tr('● 草稿中有未应用的修改'), 'bold #FBBF24'), "   ",
-                                       (f"+{added}", 'bold #34D399'), " ", (f"-{removed}", 'bold #F87171'),
-                                       tr(' 行')))
+            draft.update(ink(("▶ ", "bold $on-signal"), (tr('● 草稿中有未应用的修改'), "bold $on-signal"), "   ",
+                             (f" +{added} ", f"bold $chip-text on {TAG_COLORS['added']}"), " ",
+                             (f" -{removed} ", f"bold $chip-text on {TAG_COLORS['removed']}"), (tr(' 行'), "$on-signal")))
         else:
-            draft.update(Text.assemble((tr('○ 没有未应用的修改'), 'bold #34D399'), "   ",
-                                       (str(self.ctx.paths.config_file), '#94A3B8')))
+            draft.update(ink((tr('○ 没有未应用的修改'), "bold $ok"), "   ",
+                             (str(self.ctx.paths.config_file), "$muted")))
 
     @on(Card.Selected, '.module-grid Card')
     def _open(self, event):
@@ -235,7 +292,7 @@ class ConfigHubScreen(Screen):
         self.app.push_screen(BackupsScreen(self.ctx))
 
 
-class ApplyScreen(Screen):
+class ApplyScreen(MScreen):
     SUB_TITLE = tr('应用修改')
     tr('预览差异 → mihomo -t 校验 → 写入 → 重新加载')
 
@@ -252,15 +309,19 @@ class ApplyScreen(Screen):
     def compose(self):
         yield header()
         yield Static(tr('应用修改'), classes='screen-title')
+        yield Static(apply_pipeline(1), id='pipeline', classes='pipeline')
+        yield Static(diff_summary(self.session.diff()), id='diff-summary', classes='hint')
         with VerticalScroll(id='diff-box'):
             yield Static(diff_view(self.session.diff()), id='diff')
-        yield Static(Text(tr('正在用 mihomo -t 校验修改后的配置…')), id='check', classes='panel')
+        yield Static(ink((tr('正在用 mihomo -t 校验修改后的配置…'), "$muted")), id='check', classes='panel')
         with Horizontal(classes='buttons'):
             yield Button(tr('写入并重新加载'), variant='primary', id='apply', disabled=True)
             yield Button(tr('返回'), id='back')
         yield Footer()
 
     def on_mount(self):
+        self.query_one('#diff-box').border_title = tr('差异')
+        self.query_one('#check').border_title = tr('校验结果')
         self.run_check()
 
     @work(thread=True, exclusive=True, group='apply-check')
@@ -272,16 +333,24 @@ class ApplyScreen(Screen):
         self.check = result
         label = self.query_one('#check', Static)
         button = self.query_one('#apply', Button)
+        pipeline = self.query_one('#pipeline', Static)
         if result.ok is True:
-            label.update(Text.assemble((tr('✓ 校验通过'), 'green'), "\n", result.output))
+            label.update(lines(ink((" ✓ ", "bold $surface on $ok"), (" " + tr('✓ 校验通过').lstrip('✓ '), "bold $ok")),
+                               ink((result.output, "$muted"))))
             button.disabled = False
+            pipeline.update(apply_pipeline(2))
         elif result.ok is None:
-            label.update(Text.assemble((tr('! 未校验: '), 'yellow'), result.output,
-                                       tr('\n写入后如果 mihomo 无法启动, 可以在「备份与撤销」中恢复')))
+            label.update(lines(ink((" ! ", "bold $on-signal on $warn"), (" " + tr('! 未校验: ').lstrip('! '), "bold $warn"),
+                                   (result.output, "$foreground")),
+                               ink((tr('\n写入后如果 mihomo 无法启动, 可以在「备份与撤销」中恢复').strip(), "$muted"))))
             button.disabled = False
+            pipeline.update(apply_pipeline(2, warn=1))
         else:
-            label.update(Text.assemble((tr('✗ 校验失败, 请修改后重试:'), 'red'), "\n", result.output))
+            label.update(lines(ink((" ✗ ", "bold $chip-text on $bad"), (" " + tr('✗ 校验失败, 请修改后重试:').lstrip('✗ '), "bold $bad")),
+                               ink((result.output, "$foreground"))))
             button.disabled = True
+            pipeline.update(apply_pipeline(1, failed=True))
+            motion.shake(label)
 
     @on(Button.Pressed, '#back')
     def _back(self):
@@ -304,20 +373,25 @@ class ApplyScreen(Screen):
 
     def finish(self, backup, reload, error):
         label = self.query_one('#check', Static)
+        pipeline = self.query_one('#pipeline', Static)
         if error:
-            label.update(Text(tr('✗ 写入失败: {error}').format(error=error), style='red'))
+            label.update(ink((tr('✗ 写入失败: {error}').format(error=error), "bold $bad")))
+            pipeline.update(apply_pipeline(2, failed=True))
+            motion.shake(label)
             return
         self.done = True
-        lines = [(tr('✓ 已写入 config.yaml'), 'green')]
+        rows = [ink((tr('✓ 已写入 config.yaml'), "bold $ok"))]
         if backup:
-            lines.append(tr('\n原配置已备份到 {backup}').format(backup=backup))
-        lines.append(("\n" + reload.message, 'green' if reload.ok else 'red'))
-        label.update(Text.assemble(*lines))
+            rows.append(ink((tr('\n原配置已备份到 {backup}').format(backup=backup).strip(), "$muted")))
+        rows.append(ink((reload.message, "bold $ok" if reload.ok else "bold $bad")))
+        label.update(lines(*rows))
+        pipeline.update(apply_pipeline(4) if reload.ok else apply_pipeline(3, failed=True))
+        motion.flash(label, "$ok" if reload.ok else "$bad", level='full')
         self.query_one('#back', Button).label = tr('完成')
         self.notify(reload.message, severity='information' if reload.ok else 'error')
 
 
-class BackupsScreen(Screen):
+class BackupsScreen(MScreen):
     SUB_TITLE = tr('备份与撤销')
     tr('历史备份: 查看与当前配置的差异, 恢复')
 
@@ -334,28 +408,41 @@ class BackupsScreen(Screen):
         yield Static(tr('每次写入 config.yaml(部署节点、应用修改、恢复备份)前都会备份; 选择一个备份查看差异并恢复'),
                      classes='hint')
         yield DataTable(id='backups', cursor_type='row', zebra_stripes=True)
+        yield hint_bar()
         yield Footer()
 
     def on_mount(self):
-        self.query_one('#backups', DataTable).add_columns(tr('备份时间'), tr('文件'), tr('大小'))
+        self.query_one('#backups', DataTable).add_columns("", tr('备份时间'), tr('多久之前'), tr('文件'), tr('大小'))
         self.load()
 
     def load(self):
         table = self.query_one('#backups', DataTable)
         table.clear()
         self.backups = self.session.profile.list_backups()
+        sizes = [path.stat().st_size for path in self.backups]
+        peak = max(sizes or [1])
         for index, path in enumerate(self.backups):
-            stamp = datetime.fromtimestamp(path.stat().st_mtime).strftime("%Y-%m-%d %H:%M:%S")
-            table.add_row(stamp, path.name, tr('{st_size} 字节').format(st_size=path.stat().st_size), key=str(index))
+            moment = datetime.fromtimestamp(path.stat().st_mtime)
+            stamp = moment.strftime("%Y-%m-%d %H:%M:%S")
+            marker = Text("●" if index == 0 else "│", style=tone('signal') if index == 0 else tone('rule'))
+            size = Text(f"{sizes[index]:>8} ", style=tone('foreground'))
+            size.append("▮" * max(1, round(sizes[index] / peak * 8)), style=tone('info'))
+            table.add_row(marker, Text(stamp, style=f"bold {tone('heading')}"),
+                          Text(relative_time(moment), style=tone('muted')), Text(path.name, style=tone('muted')),
+                          size, key=str(index))
+        hint = self.query_one('#hint', HintBar)
         if not self.backups:
-            self.notify(tr('还没有备份'), severity='warning')
+            hint.urgent(tr('还没有备份: 部署节点、应用修改或恢复备份时会自动备份'))
+        else:
+            hint.calm(tr('共 {v0} 个备份 · 最近一次 {v1} · Enter 查看差异并恢复').format(
+                v0=len(self.backups), v1=relative_time(datetime.fromtimestamp(self.backups[0].stat().st_mtime))))
 
     @on(DataTable.RowSelected)
     def _selected(self, event):
         self.app.push_screen(BackupPreviewScreen(self.ctx, self.backups[int(event.row_key.value)]))
 
 
-class BackupPreviewScreen(Screen):
+class BackupPreviewScreen(MScreen):
     SUB_TITLE = tr('备份与撤销')
     BINDINGS = [Binding('escape', 'app.pop_screen', tr('返回'))]
 
@@ -370,8 +457,9 @@ class BackupPreviewScreen(Screen):
         yield header()
         yield Static(tr('恢复到 {name}').format(name=self.backup.name), classes='screen-title')
         yield Static(tr('下面是 当前配置 → 备份 的差异(恢复后配置会变成备份的内容)'), classes='hint')
+        yield Static(diff_summary(diff) if diff else '', classes='hint')
         with VerticalScroll(id='diff-box'):
-            yield Static(diff_view(diff) if diff else Text(tr('与当前配置相同')), id='diff')
+            yield Static(diff_view(diff) if diff else ink((tr('与当前配置相同'), "$muted")), id='diff')
         yield Static('', id='result', classes='panel')
         with Horizontal(classes='buttons'):
             yield Button(tr('恢复此备份'), variant='error', id='restore', disabled=not diff)
@@ -411,7 +499,10 @@ class BackupPreviewScreen(Screen):
         result = self.query_one('#result', Static)
         result.display = True
         if error:
-            result.update(Text(tr('✗ 恢复失败: {error}').format(error=error), style='red'))
+            result.update(ink((tr('✗ 恢复失败: {error}').format(error=error), "bold $bad")))
+            motion.shake(result)
             return
-        result.update(Text.assemble((tr('✓ 已恢复备份\n'), 'green'), (reload.message, 'green' if reload.ok else 'red')))
+        result.update(lines(ink((tr('✓ 已恢复备份\n').strip(), "bold $ok")),
+                            ink((reload.message, "$ok" if reload.ok else "bold $bad"))))
+        motion.flash(result, "$ok", level='full')
         self.notify(tr('已恢复备份'))

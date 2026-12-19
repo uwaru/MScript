@@ -8,12 +8,14 @@ from rich.text import Text
 from textual import on
 from textual.binding import Binding
 from textual.containers import Horizontal
-from textual.screen import Screen
 from textual.widgets import Button, Footer, Static, TextArea
 
 from ...core import yamlio
 from ...core.errors import ConfigError
 from ...core.forms import FormContext
+from .. import motion
+from ..base import MScreen
+from ..visual import ink
 from ..widgets import header, FormView
 
 
@@ -23,7 +25,7 @@ def error_text(errors):
     return "\n".join(f"• {error}" for error in errors)
 
 
-class FormScreen(Screen):
+class FormScreen(MScreen):
     """表单编辑屏幕
 
     Args:
@@ -61,6 +63,7 @@ class FormScreen(Screen):
         yield FormView(self.fields, self.form_ctx, values=self.initial, id='form')
         yield Static('', id='form-errors', classes='form-error', markup=False)
         with Horizontal(classes='buttons'):
+            yield Static('', id='form-progress', classes='hint button-hint')
             yield from self.extra_buttons()
             yield Button(self.SAVE_LABEL, variant='primary', id='save')
             yield Button(tr('取消'), id='cancel')
@@ -71,6 +74,33 @@ class FormScreen(Screen):
 
     def on_mount(self):
         self.query_one('#form-errors').display = False
+        self.call_after_refresh(self.show_progress)
+
+    def on_input_changed(self):
+        self.call_after_refresh(self.show_progress)
+
+    def on_select_changed(self):
+        self.call_after_refresh(self.show_progress)
+
+    def on_checkbox_changed(self):
+        self.call_after_refresh(self.show_progress)
+
+    def on_selection_list_selected_changed(self):
+        self.call_after_refresh(self.show_progress)
+
+    def show_progress(self):
+        """按钮左侧: 必填项完成度 ▮▮▮▯ 和保存快捷键"""
+        try:
+            done, total = self.form.progress()
+        except Exception:
+            return
+        parts = []
+        if total:
+            parts += [(tr('必填 {done}/{total} ').format(done=done, total=total),
+                       "bold $ok" if done == total else "bold $heading"),
+                      ("▮" * done, "$ok"), ("▮" * (total - done), "$track"), "   "]
+        parts.append(("Ctrl+S " + self.SAVE_LABEL, "$muted"))
+        self.query_one('#form-progress', Static).update(ink(*parts))
 
     @property
     def form(self):
@@ -88,6 +118,8 @@ class FormScreen(Screen):
         label = self.query_one('#form-errors', Static)
         label.update(error_text(errors) if errors else '')
         label.display = bool(errors)
+        if errors:
+            motion.shake(label)
 
     def collect(self):
         """校验表单, 通过时返回显示中的字段的取值, 否则返回 None"""
@@ -111,7 +143,7 @@ class FormScreen(Screen):
             self.app.notify(self.saved_message)
 
 
-class YamlEditScreen(Screen):
+class YamlEditScreen(MScreen):
     """YAML 文本编辑屏幕
 
     Args:
@@ -159,6 +191,8 @@ class YamlEditScreen(Screen):
         label = self.query_one('#yaml-errors', Static)
         label.update(Text(error_text(errors)) if errors else '')
         label.display = bool(errors)
+        if errors:
+            motion.shake(label)
 
     def action_save(self):
         text = self.query_one('#editor', TextArea).text

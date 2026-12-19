@@ -8,11 +8,12 @@ from rich.text import Text
 from ruamel.yaml.comments import CommentedMap
 from textual import on
 from textual.binding import Binding
-from textual.screen import Screen
 from textual.widgets import Button, DataTable, Footer, Static
 
 from ...core import settings, yamlio
 from ..dialogs import ChoiceDialog, ConfirmDialog, InputDialog
+from ..base import MScreen
+from ..theme import tone
 from ..widgets import header
 from .editors import FormScreen, YamlEditScreen
 
@@ -93,7 +94,7 @@ def describe_value(value):
     return str(value)
 
 
-class RawSectionsScreen(Screen):
+class RawSectionsScreen(MScreen):
     SUB_TITLE = tr('其它模块')
     tr('配置中所有顶层键: 查看、用 YAML 编辑、新增、删除(如 hosts、tunnels、ntp、experimental)')
 
@@ -129,7 +130,9 @@ class RawSectionsScreen(Screen):
         self.keys = self.session.top_keys()
         for index, key in enumerate(self.keys):
             note = READ_ONLY.get(key) or (tr('也可以在「{v0}」中编辑').format(v0=DEDICATED[key]) if key in DEDICATED else '')
-            table.add_row(Text(str(key)), Text(describe_value(self.session.data[key])), Text(note), key=str(index))
+            table.add_row(Text(str(key), style=f"bold {tone('heading')}"),
+                          Text(describe_value(self.session.data[key]), style=tone('foreground')),
+                          Text(note, style=tone('muted')), key=str(index))
 
     def selected_key(self):
         table = self.query_one('#keys', DataTable)

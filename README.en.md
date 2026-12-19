@@ -39,6 +39,8 @@ No complex configuration is required, suitable for both beginners and advanced u
 - ✅ **Validate before applying** - Changes enter a draft first, and are written only after the diff preview and `mihomo -t` validation pass. Supports hot reload and undo from backups
 - 💾 **Configuration safety** - When modifying `config.yaml`, comments and hand-written content are preserved, and an automatic backup is made before every change
 - 📊 **Service management** - Running status, restart, live logs and uninstall, with automatic detection of Systemd / Docker deployments
+- 📈 **Live visualization** - A one-line status summary on the home page; braille traffic chart, per-node listening status and live rates; a live connections page sorted by rate with outbound chains; top destinations and outbounds in the logs; current selection and latency for proxy groups
+- 🎨 **Interface and motion** - Dark, day and high-contrast themes; screen transitions, data transitions, status animations and a deployment success effect; reduce or turn off motion in `F3` interface settings; not sure which protocol to deploy? Press `h` and answer 3 questions for a recommendation
 
 ## 🖼️ Interface Preview
 
@@ -53,6 +55,8 @@ No complex configuration is required, suitable for both beginners and advanced u
 | ![Configuration modules](screenshots/en/modules.png) | ![Live logs](screenshots/en/logs.png) |
 | **Command palette (Ctrl+P): search for and jump to any feature** | **Subscription links: HTTPS subscription + QR code, optional age encryption** |
 | ![Command palette](screenshots/en/palette.png) | ![Subscription links](screenshots/en/subscription-result.png) |
+| **Live connections: destination, node, outbound chain and rate of every connection** | **Help me choose: answer 3 questions to get a suitable protocol** |
+| ![Live connections](screenshots/en/connections.png) | ![Help me choose](screenshots/en/advice.png) |
 
 ## 🌐 Supported Protocols
 
@@ -183,8 +187,9 @@ export UV_PYTHON_INSTALL_DIR=$PWD/.uv/python UV_CACHE_DIR=$PWD/.uv/cache
 
 After startup, you enter the home page:
 
-- **Status cards** (refresh every 2 seconds): service (running status, Mihomo version, uptime, memory usage), system (load, memory, boot duration), real-time traffic (upload/download rate, connection count and trend chart; requires the external controller to be enabled in "General settings"), node count
-- **Node list**: name, protocol, port, security layer, and whether the client configuration has been saved; on the right is a preview of the selected node (server address, share link)
+- **One-line status**: the top of the page states the conclusion, such as "All good · 3 nodes online" or "1 node is not listening on its port"; when something is wrong the hint bar at the bottom turns yellow and suggests the next step
+- **Status cards** (refresh every 2 seconds): service (running status, Mihomo version, uptime, memory usage), system (load, memory, boot duration and trends), real-time traffic (upload/download rate, connection count and braille traffic chart; requires the external controller to be enabled in "General settings"), node count
+- **Node list**: name, protocol (fixed colour and letter code), port, listening status, live connections and rate, security layer; on the right is a preview of the selected node (server address, live rate, share link)
 - **When there are no nodes yet**: recommended protocol cards are shown (such as Vless + Reality, which requires no domain). Selecting one enters deployment directly
 - When the terminal is small, secondary content such as the logo and preview is hidden automatically, so 80×24 still works normally
 
@@ -197,6 +202,7 @@ After startup, you enter the home page:
 | `d` | Delete the selected node |
 | `m` | Configuration modules (routing, outbound proxies, proxy groups, rules, DNS, client configuration, etc.) |
 | `o` | Routing overview |
+| `k` | Live connections: destination, node, outbound chain and rate of current connections; `s` changes the sort order, `/` filters |
 | `s` | Service management |
 | `l` | Live logs |
 | `b` | Subscription links |
@@ -211,13 +217,14 @@ Available on every page:
 | `?` | Keyboard shortcut help for the current page |
 | `Ctrl+T` | Switch color theme (several built-in themes; the choice is saved) |
 | `F2` | Switch interface language (English / Русский / فارسی / 繁體中文 / 简体中文); MScript restarts automatically |
+| `F3` | Interface settings: theme, motion level (full / reduced / off), startup animation |
 | `Esc` | Back |
 
 The keys available on the current page are shown at the bottom of the screen, and you can also click with the mouse.
 
 ### Deploying a Node
 
-1. **Choose a protocol**: The 13 protocols are displayed as cards, marking the transport layer (TCP/UDP), whether a certificate is required, whether Reality is supported, and whether it can be placed behind a CDN. Press `/` and type a keyword to filter (e.g. `udp`, `reality`, `cdn`)
+1. **Choose a protocol**: The 13 protocols are displayed as cards, marking the transport layer (TCP/UDP), whether a certificate is required, whether Reality is supported, and whether it can be placed behind a CDN. Press `/` and type a keyword to filter (e.g. `udp`, `reality`, `cdn`); not sure which one to pick? Press `h` and answer 3 questions (domain or not, stable network or not, CDN or not) for a recommendation
 2. **Fill in the form**: Only the fields relevant to the current options are shown (for example, after choosing Reality, certificate-related items are no longer shown). Items with a "default" value can be left unchanged
    - **Basic settings**: Deployment method (Systemd / Docker), node name, port (defaults to a random unused port)
    - **Security layer**: TLS / Reality / TLS camouflage / no TLS (depending on the protocol); TLS requires a domain, certificate type and email, with optional ECH
@@ -643,6 +650,14 @@ cd ~ && rm -rf MScript-main main.zip
 6. **Subscription links** - Prefer a domain certificate or IP certificate; do not share subscription links publicly, and if leaked, change the access path in subscription management
 
 ## 📝 Changelog
+
+### v3.2.0 (2026-12-19)
+
+- New look: dark, day and high-contrast themes with square, flat panels; protocols and outbounds use fixed colours and letter codes; the top bar shows where you are, the service status and unapplied draft changes, and the hint bar at the bottom suggests the next step
+- Motion: screen transitions, data transitions, a breathing status light, a deployment success effect and a startup animation (with startup checks); choose full / reduced / off in `F3` interface settings, or set the `TEXTUAL_ANIMATIONS` environment variable
+- Visualization: braille traffic chart, per-node listening status and live rates on the home page; new live connections page (`k` on the home page); rule share bar in the routing overview; four-step pipeline and diff summary when applying changes; log activity and top destinations; live selection and latency of proxy groups; backup timeline
+- Easier to use: press `h` while deploying to get a protocol recommendation from 3 questions; forms show how many required fields are done; quitting with unapplied draft changes asks first; dangerous actions focus "Cancel" by default
+- Live data is read from the external controller (read-only; enable the external controller in "General settings")
 
 ### v3.1.2 (2026-12-19)
 

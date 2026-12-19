@@ -8,7 +8,6 @@ from rich.text import Text
 from textual import on, work
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
-from textual.screen import Screen
 from textual.widgets import Button, DataTable, Footer, ProgressBar, RichLog, Static
 
 from ...core import agecrypt, hints, subscription, validators
@@ -20,7 +19,11 @@ from ...system import subscription as sub_system
 from ..cards import StepList
 from ..dialogs import ConfirmDialog, QRDialog
 from ..reporter import LogReporter
-from ..visual import badge, badges, label_width, pad
+from .. import motion
+from ..base import MScreen
+from ..components import Celebration, hint_bar
+from ..theme import tone
+from ..visual import TAG_COLORS, chip, chip_text, ink, label_width, pad
 from ..widgets import header, qr_text
 from .editors import FormScreen
 
@@ -228,32 +231,28 @@ class SubscriptionFormScreen(FormScreen):
 
 def result_text(config, item, identity):
     url = config.url(item)
-    text = Text()
-    text.append(tr('订阅链接\n'), style='bold')
-    text.append(url + "\n\n", style='bold #38BDF8')
+    parts = [(tr('订阅链接\n'), "bold $heading"), (url + "\n\n", "bold $info")]
     rows = [(tr('名称'), item.name), (tr('客户端配置'), item.file), (tr('更新间隔'), tr('{interval} 小时').format(interval=item.interval)),
             (tr('证书'), CERT_LABELS.get(config.server.cert_mode, ''))]
     width = label_width([label for label, _ in rows])
     for label, value in rows:
-        text.append(pad(label, width), style='#94A3B8')
-        text.append(f"{value}\n")
+        parts += [(pad(label, width), "$muted"), (f"{value}\n", "$heading")]
     if config.server.cert_mode == 'self-signed':
-        text.append(tr('\n⚠ 自签证书: 客户端下载订阅时需要关闭证书校验\n'), style='bold #FBBF24')
+        parts.append((tr('\n⚠ 自签证书: 客户端下载订阅时需要关闭证书校验\n'), "bold $warn"))
     if item.age_recipient:
-        text.append(tr('\nage 加密  '), style='bold #A78BFA')
-        text.append(item.age_recipient + "\n", style='#CBD5E1')
+        parts += [("\n", None), (tr('\nage 加密  ').strip() + "  ", "bold $heading"), (item.age_recipient + "\n", "$foreground")]
         if identity:
-            text.append(tr('私钥(请妥善保存, 填写到客户端; 也可以在订阅管理页按 k 查看):\n'), style='bold #FBBF24')
-            text.append(identity + "\n", style='bold #F472B6')
-        text.append(tr('客户端: 环境变量 CLASH_AGE_SECRET_KEY 或 proxy-provider 的 age-secret-key\n'), style='#94A3B8')
+            parts += [(tr('私钥(请妥善保存, 填写到客户端; 也可以在订阅管理页按 k 查看):\n'), "bold $warn"),
+                      (identity + "\n", "bold $signal")]
+        parts.append((tr('客户端: 环境变量 CLASH_AGE_SECRET_KEY 或 proxy-provider 的 age-secret-key\n'), "$muted"))
     port = config.server.port
-    text.append(tr('\n防火墙需要放行 TCP {port}:\n').format(port=port), style='bold')
+    parts.append((tr('\n防火墙需要放行 TCP {port}:\n').format(port=port), "bold $heading"))
     for system, commands in hints.firewall_commands(port, ('tcp',)).items():
-        text.append(f"  {system}: {'; '.join(commands)}\n", style='#94A3B8')
-    return text
+        parts.append((f"  {system}: {'; '.join(commands)}\n", "$muted"))
+    return ink(*[part if part[1] else part[0] for part in parts])
 
 
-class SubscriptionApplyScreen(Screen):
+class SubscriptionApplyScreen(MScreen):
     """准备证书 → 保存订阅配置 → 启动订阅服务器 → 显示订阅链接和二维码"""
 
     SUB_TITLE = tr('订阅链接')
@@ -275,7 +274,7 @@ class SubscriptionApplyScreen(Screen):
 
     def compose(self):
         yield header()
-        yield Static(Text(tr('正在设置订阅链接…'), style='bold'), id='state', classes='panel')
+        yield Static(ink((tr('正在设置订阅链接…'), "bold $heading")), id='state', classes='panel')
         with Horizontal(id='progress-main'):
             with Vertical(id='steps-box'):
                 yield StepList(id='steps')
@@ -320,14 +319,19 @@ class SubscriptionApplyScreen(Screen):
         self.query_one('#manage', Button).disabled = False
         state = self.query_one('#state', Static)
         if not ok:
-            state.update(Text.assemble((tr('✗ 设置失败: '), 'bold #F87171'), (error or '', '#F87171'),
-                                       (tr('\n按 Esc 返回修改'), '#94A3B8')))
+            state.update(ink((tr('✗ 设置失败: '), "bold $bad"), (error or '', "$bad"),
+                             (tr('\n按 Esc 返回修改'), "$muted")))
+            state.set_class(True, '-failed')
+            motion.shake(state)
             return
+        state.set_class(True, '-success')
         if self.item is None:
-            state.update(Text.assemble((tr('✓ 订阅服务器已更新: '), 'bold #34D399'), self.config.server.base_url))
+            state.update(ink((tr('✓ 订阅服务器已更新: '), "bold $ok"), (self.config.server.base_url, "$heading")))
             return
-        state.update(Text.assemble((tr('✓ 订阅链接已就绪'), 'bold #34D399'),
-                                   (tr('  在客户端中添加订阅(URL)即可导入, 也可以用手机扫码'), '#94A3B8')))
+        state.update(ink((tr('✓ 订阅链接已就绪'), "bold $ok"),
+                         (tr('  在客户端中添加订阅(URL)即可导入, 也可以用手机扫码'), "$muted")))
+        motion.flash(state, "$ok", level='full')
+        self.mount(Celebration(), after=state)
         self.query_one('#progress-main').display = False
         self.query_one('#sub-result').display = True
         url = self.config.url(self.item)
@@ -364,29 +368,27 @@ class SubscriptionApplyScreen(Screen):
 # ============================= 管理 =============================
 
 def server_text(config, running, expiry):
-    text = Text()
     server = config.server
     if server is None:
-        text.append(tr('还没有订阅服务器。'), style='bold #94A3B8')
-        text.append(tr('按 a 创建第一个订阅链接: 选择证书方式、设置访问路径, 完成后得到订阅链接和二维码'), style='#94A3B8')
-        return text
+        return ink((tr('还没有订阅服务器。'), "bold $heading"),
+                   (tr('按 a 创建第一个订阅链接: 选择证书方式、设置访问路径, 完成后得到订阅链接和二维码'), "$muted"))
     if running:
-        text.append(tr('● 运行中'), style='bold #34D399')
+        state = (tr('● 运行中'), "bold $ok")
     elif running is None:
-        text.append(tr('… 检查中'), style='bold #94A3B8')
+        state = (tr('… 检查中'), "bold $muted")
     else:
-        text.append(tr('○ 未运行'), style='bold #F87171')
-    text.append(f"   {server.base_url}   ", style='bold')
-    text.append_text(badges(badge(CERT_LABELS.get(server.cert_mode, server.cert_mode),
-                                  "#FBBF24" if server.cert_mode == 'self-signed' else "#34D399")))
+        state = (tr('○ 未运行'), "bold $bad")
+    cert = chip(CERT_LABELS.get(server.cert_mode, server.cert_mode),
+                TAG_COLORS['cert'] if server.cert_mode == 'self-signed' else TAG_COLORS['reality'])
+    parts = [state, (f"   {server.base_url}   ", "bold $heading"), cert]
     if expiry:
-        text.append(tr('   证书到期 {expiry:%Y-%m-%d %H:%M} UTC').format(expiry=expiry), style='#94A3B8')
+        parts.append((tr('   证书到期 {expiry:%Y-%m-%d %H:%M} UTC').format(expiry=expiry), "$muted"))
     if server.cert_mode == 'self-signed':
-        text.append(tr('\n⚠ 自签证书: 客户端需要关闭证书校验'), style='#FBBF24')
-    return text
+        parts.append((tr('\n⚠ 自签证书: 客户端需要关闭证书校验'), "$warn"))
+    return ink(*parts)
 
 
-class SubscriptionScreen(Screen):
+class SubscriptionScreen(MScreen):
     SUB_TITLE = tr('订阅链接')
     BINDINGS = [
         Binding('escape', 'app.pop_screen', tr('返回')),
@@ -412,7 +414,7 @@ class SubscriptionScreen(Screen):
         yield header()
         yield Static(id='sub-server', classes='panel')
         yield DataTable(id='subs', cursor_type='row', zebra_stripes=True)
-        yield Static(id='hint', classes='hint')
+        yield hint_bar()
         with Horizontal(classes='buttons'):
             yield Button(tr('✚ 新建订阅'), variant='primary', id='btn-add')
             yield Button(tr('二维码'), id='btn-qr')
@@ -440,16 +442,18 @@ class SubscriptionScreen(Screen):
             self.config = load_config(self.ctx)
         except ConfigError as e:
             self.config = None
-            self.query_one('#sub-server', Static).update(Text(str(e), style='red'))
+            self.query_one('#sub-server', Static).update(ink((str(e), "$bad")))
             return
         files = set(subscription.list_exports(self.ctx.paths.config_dir))
         for index, item in enumerate(self.config.subscriptions):
             url = self.config.url(item)
             masked = url.rsplit('/', 1)[0] + "/" + item.token[:4] + "…"
-            file_cell = Text(item.file) if item.file in files else Text(tr('{file} (文件不存在)').format(file=item.file), style='#F87171')
-            table.add_row(Text(item.name, style='bold'), file_cell,
-                          Text("✓ age", style='#A78BFA') if item.age_recipient else Text("—", style='#64748B'),
-                          tr('{interval} 小时').format(interval=item.interval), Text(masked, style='#38BDF8'), key=str(index))
+            file_cell = (Text(item.file, style=tone('foreground')) if item.file in files else
+                         Text(tr('{file} (文件不存在)').format(file=item.file), style=tone('bad')))
+            table.add_row(Text(item.name, style=f"bold {tone('heading')}"), file_cell,
+                          chip_text("age", TAG_COLORS['feature']) if item.age_recipient else Text("—", style=tone('faint')),
+                          Text(tr('{interval} 小时').format(interval=item.interval), style=tone('foreground')),
+                          Text(masked, style=tone('info')), key=str(index))
         count = len(self.config.subscriptions)
         self.query_one('#hint', Static).update(
             tr('共 {count} 个订阅 · a 新建 · e 修改 · v 二维码 · c 复制链接 · k 查看 age 私钥 · s 服务器设置 · t 重启 / x 停止订阅服务器').format(count=count) if count else tr('还没有订阅, 按 a 新建'))

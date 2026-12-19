@@ -1,4 +1,4 @@
-"""弹出对话框: 确认、输入、部署确认、卸载确认、选择、导入、二维码、快捷键帮助"""
+"""弹出对话框: 确认、输入、部署确认、卸载确认、选择、导入、二维码、快捷键帮助、界面设置"""
 
 from __future__ import annotations
 
@@ -8,14 +8,23 @@ from rich.text import Text
 from textual import on
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
-from textual.screen import ModalScreen
-from textual.widgets import Button, Checkbox, Input, Label, OptionList, Static, TextArea
+from textual.widgets import Button, Checkbox, Input, Label, OptionList, Select, Static, TextArea
 from textual.widgets.option_list import Option
 
+from .base import MDialog
+from .theme import tone
+from .visual import ink
 from .widgets import Toggle, key_value_table
 
 
-class ConfirmDialog(ModalScreen):
+def dialog_title(text, danger=False):
+    """对话框标题栏: 危险操作为红底, 其它为信号黄色条"""
+    if danger:
+        return Static(ink((" ! ", "bold $chip-text on $bad"), (f" {text}", "bold $bad")), classes='dialog-title')
+    return Static(ink(("▌", "$signal"), (f" {text}", "bold $heading")), classes='dialog-title')
+
+
+class ConfirmDialog(MDialog):
     """确认对话框; 返回 True / False (y 确认, n / Esc 取消)"""
 
     BINDINGS = [
@@ -32,12 +41,16 @@ class ConfirmDialog(ModalScreen):
         self.danger = danger
 
     def compose(self):
-        with Vertical(classes='dialog'):
-            yield Label(self.title_text, classes='dialog-title')
-            yield Static(self.message, markup=False, classes='dialog-body')
+        with Vertical(classes='dialog' + (' -danger' if self.danger else '')):
+            yield dialog_title(self.title_text, self.danger)
+            with VerticalScroll(classes='dialog-scroll'):
+                yield Static(self.message, markup=False, classes='dialog-body')
             with Horizontal(classes='buttons'):
                 yield Button(self.confirm_label, variant='error' if self.danger else 'primary', id='ok')
                 yield Button(tr('取消'), id='cancel')
+
+    def on_mount(self):
+        self.query_one('#cancel' if self.danger else '#ok', Button).focus()
 
     @on(Button.Pressed)
     def _pressed(self, event):
@@ -50,7 +63,7 @@ class ConfirmDialog(ModalScreen):
         self.dismiss(False)
 
 
-class InputDialog(ModalScreen):
+class InputDialog(MDialog):
     """输入对话框; 返回输入的文本(去掉首尾空白), 取消时返回 None
 
     Args:
@@ -69,7 +82,7 @@ class InputDialog(ModalScreen):
 
     def compose(self):
         with Vertical(classes='dialog'):
-            yield Label(self.title_text, classes='dialog-title')
+            yield dialog_title(self.title_text)
             yield Static(self.message, markup=False, classes='dialog-body')
             yield Input(self.value, placeholder=self.placeholder, id='value')
             yield Static('', classes='form-error', id='error', markup=False)
@@ -90,15 +103,21 @@ class InputDialog(ModalScreen):
             label = self.query_one('#error', Static)
             label.update(error)
             label.display = True
+            from . import motion
+            motion.shake(self.query_one('.dialog'))
             return
         self.dismiss(value)
+
+    @on(Input.Changed, '#value')
+    def _changed(self):
+        self.query_one('#error').display = False
 
     @on(Button.Pressed, '#cancel')
     def action_cancel(self):
         self.dismiss(None)
 
 
-class DeployConfirmDialog(ModalScreen):
+class DeployConfirmDialog(MDialog):
     """部署前确认: 展示选项摘要和注意事项; 返回 True / False"""
 
     BINDINGS = [Binding('escape', 'cancel', tr('取消'))]
@@ -108,14 +127,18 @@ class DeployConfirmDialog(ModalScreen):
         self.prepared = prepared
 
     def compose(self):
+        from .visual import code_chip
         prepared = self.prepared
         method = "Docker" if prepared.method == 'docker' else "systemd"
         with Vertical(classes='dialog dialog-wide'):
-            yield Label(tr('确认部署 {name} · {name2} ({method})').format(name=prepared.protocol.name, name2=prepared.name, method=method), classes='dialog-title')
+            yield Static(ink(code_chip(prepared.protocol.name), " ",
+                             (tr('确认部署 {name} · {name2} ({method})').format(
+                                 name=prepared.protocol.name, name2=prepared.name, method=method), "bold $heading")),
+                         classes='dialog-title')
             with VerticalScroll(classes='dialog-scroll'):
                 yield Static(key_value_table(prepared.summary.items()))
                 for warning in prepared.warnings:
-                    yield Static(Text(f"⚠ {warning}"), classes='warning')
+                    yield Static(ink(("▲ ", "bold $warn"), (warning, "$warn")), classes='warning')
             with Horizontal(classes='buttons'):
                 yield Button(tr('确认部署'), variant='primary', id='ok')
                 yield Button(tr('取消'), id='cancel')
@@ -128,7 +151,7 @@ class DeployConfirmDialog(ModalScreen):
         self.dismiss(False)
 
 
-class UninstallDialog(ModalScreen):
+class UninstallDialog(MDialog):
     """卸载确认; 返回 {'remove_image': bool, 'domains': [...]}, 取消时返回 None"""
 
     BINDINGS = [Binding('escape', 'cancel', tr('取消'))]
@@ -141,8 +164,8 @@ class UninstallDialog(ModalScreen):
     def compose(self):
         plan = self.plan
         others = [d for d in plan.acme_domains if d not in plan.mscript_domains]
-        with Vertical(classes='dialog dialog-wide'):
-            yield Label(tr('卸载 Mihomo'), classes='dialog-title')
+        with Vertical(classes='dialog dialog-wide -danger'):
+            yield dialog_title(tr('卸载 Mihomo'), danger=True)
             with VerticalScroll(classes='dialog-scroll'):
                 yield Static(tr('将删除以下内容:\n') + "\n".join(f"  • {item}" for item in plan.items), markup=False)
                 if plan.has_docker:
@@ -173,7 +196,7 @@ class UninstallDialog(ModalScreen):
         self.dismiss(None)
 
 
-class ChoiceDialog(ModalScreen):
+class ChoiceDialog(MDialog):
     """从列表中选择一项; 返回选项的值, 取消时返回 None
 
     Args:
@@ -190,7 +213,7 @@ class ChoiceDialog(ModalScreen):
 
     def compose(self):
         with Vertical(classes='dialog'):
-            yield Label(self.title_text, classes='dialog-title')
+            yield dialog_title(self.title_text)
             if self.message:
                 yield Static(self.message, markup=False, classes='dialog-body')
             yield OptionList(*[Option(label, id=str(index)) for index, (_, label) in enumerate(self.choices)],
@@ -210,7 +233,7 @@ class ChoiceDialog(ModalScreen):
         self.dismiss(None)
 
 
-class ImportDialog(ModalScreen):
+class ImportDialog(MDialog):
     """导入代理: 粘贴分享链接 / 订阅内容, 或填写订阅地址
 
     返回 ('text', 内容) 或 ('url', 地址), 取消时返回 None
@@ -220,7 +243,7 @@ class ImportDialog(ModalScreen):
 
     def compose(self):
         with Vertical(classes='dialog dialog-wide'):
-            yield Label(tr('导入出站代理'), classes='dialog-title')
+            yield dialog_title(tr('导入出站代理'))
             yield Static(tr('粘贴分享链接(每行一个)、base64 编码的订阅内容或含 proxies 的 YAML:'), classes='dialog-body')
             yield TextArea('', id='paste', classes='paste')
             yield Static(tr('或者填写订阅地址(一次性导入; 需要自动更新的订阅请添加为代理集合):'), classes='dialog-body')
@@ -248,7 +271,7 @@ class ImportDialog(ModalScreen):
         self.dismiss(None)
 
 
-class QRDialog(ModalScreen):
+class QRDialog(MDialog):
     """分享链接的二维码; 多个链接时用 ← → 切换, c 复制当前链接"""
 
     BINDINGS = [
@@ -267,7 +290,7 @@ class QRDialog(ModalScreen):
     def compose(self):
         from .widgets import qr_text
         with Vertical(classes='dialog dialog-qr'):
-            yield Label(self.title_text, classes='dialog-title', markup=False)
+            yield dialog_title(self.title_text)
             with VerticalScroll(classes='qr-scroll'):
                 yield Static(qr_text(self.uris[0]), id='qr', classes='qr')
             yield Static(self.uris[0], id='qr-uri', markup=False, classes='uri')
@@ -293,10 +316,14 @@ class QRDialog(ModalScreen):
         if len(self.uris) > 1:
             self.index = (self.index + delta) % len(self.uris)
             self.show()
+            from . import motion
+            motion.flash(self.query_one('#qr-uri'))
 
     @on(Button.Pressed, '#copy')
     def action_copy(self):
         self.app.copy_to_clipboard(self.uris[self.index])
+        from . import motion
+        motion.flash(self.query_one('#qr-uri'), "$ok")
         self.notify(tr('已复制分享链接'))
 
     @on(Button.Pressed, '#close')
@@ -304,7 +331,7 @@ class QRDialog(ModalScreen):
         self.dismiss(None)
 
 
-class HelpDialog(ModalScreen):
+class HelpDialog(MDialog):
     """快捷键帮助: 当前页面可用的按键和全局按键
 
     Args:
@@ -315,6 +342,7 @@ class HelpDialog(ModalScreen):
     GLOBAL_KEYS = (
         ("Ctrl+P", tr('命令面板: 搜索任意功能、协议、节点和配置模块')),
         ("?", tr('显示这个帮助')),
+        ("F3", tr('界面设置: 主题、动效、启动动画')),
         ("Ctrl+T", tr('切换主题(配色会保存)')),
         ("F2", "Language / " + tr('切换语言')),
         ("Esc", tr('返回上一页 / 关闭对话框')),
@@ -329,24 +357,82 @@ class HelpDialog(ModalScreen):
 
     def compose(self):
         with Vertical(classes='dialog dialog-wide'):
-            yield Label(tr('快捷键 · {title_text}').format(title_text=self.title_text), classes='dialog-title', markup=False)
+            yield dialog_title(tr('快捷键 · {title_text}').format(title_text=self.title_text))
             with VerticalScroll(classes='dialog-scroll'):
-                yield Static(self.table(tr('当前页面'), self.rows))
-                yield Static(self.table(tr('任何页面'), self.GLOBAL_KEYS))
+                yield Static(self.table(tr('当前页面'), self.rows), id='help-page')
+                yield Static(self.table(tr('任何页面'), self.GLOBAL_KEYS), id='help-global')
             with Horizontal(classes='buttons'):
                 yield Button(tr('知道了'), variant='primary', id='close')
+
+    def restyle(self):
+        self.query_one('#help-page', Static).update(self.table(tr('当前页面'), self.rows))
+        self.query_one('#help-global', Static).update(self.table(tr('任何页面'), self.GLOBAL_KEYS))
 
     @staticmethod
     def table(title, rows):
         from rich import box
         from rich.table import Table
-        table = Table(title=title, title_style='bold', title_justify='left', box=box.SIMPLE_HEAD,
-                      show_header=False, expand=True, pad_edge=False)
-        table.add_column(style='bold #38BDF8', no_wrap=True, width=14)
-        table.add_column()
+        table = Table(title=title, title_style=f"bold {tone('heading')}", title_justify='left', box=box.SIMPLE_HEAD,
+                      show_header=False, expand=True, pad_edge=False, border_style=tone('rule'))
+        table.add_column(no_wrap=True, width=14)
+        table.add_column(style=tone('foreground'))
         for key, description in rows:
-            table.add_row(key, description)
+            table.add_row(Text(f" {key} ", style=f"bold {tone('on-signal')} on {tone('signal')}"), description)
         return table
+
+    @on(Button.Pressed, '#close')
+    def action_close(self):
+        self.dismiss(None)
+
+
+class UISettingsDialog(MDialog):
+    """界面设置: 主题、动效等级、启动动画; 修改立即生效并保存"""
+
+    BINDINGS = [Binding('escape', 'close', tr('关闭'))]
+    MOTION_CHOICES = (('full', tr('完整: 转场、数据过渡、状态动画、庆祝效果')),
+                      ('basic', tr('简化: 只保留转场和数据过渡')),
+                      ('none', tr('关闭: 没有动画(适合很慢的 SSH 连接)')))
+
+    def compose(self):
+        from .theme import THEMES
+        from .visual import load_preference
+        ours = [theme.name for theme in THEMES]
+        names = {'mscript': tr('MScript 深色(默认)'), 'mscript-day': tr('MScript 日间'),
+                 'mscript-contrast': tr('MScript 高对比')}
+        others = sorted(name for name in self.app.available_themes if name not in ours)
+        theme_choices = [(names[name], name) for name in ours] + [(name, name) for name in others]
+        splash = load_preference(self.app.ctx.paths.ui_file, 'splash', bool)
+        with Vertical(classes='dialog dialog-wide'):
+            yield dialog_title(tr('界面设置'))
+            with Horizontal(classes='form-line'):
+                yield Label(tr('主题'), classes='form-label')
+                yield Select(theme_choices, value=self.app.theme if self.app.theme in self.app.available_themes
+                             else 'mscript', allow_blank=False, compact=True, id='set-theme')
+            with Horizontal(classes='form-line'):
+                yield Label(tr('动效'), classes='form-label')
+                yield Select([(label, key) for key, label in self.MOTION_CHOICES], value=self.app.animation_level,
+                             allow_blank=False, compact=True, id='set-motion')
+            with Horizontal(classes='form-line'):
+                yield Label(tr('启动动画'), classes='form-label')
+                yield Toggle('', value=splash is not False, compact=True, id='set-splash')
+            yield Static(tr('设置会保存在界面偏好中; 环境变量 TEXTUAL_ANIMATIONS 会覆盖动效设置'), classes='hint')
+            with Horizontal(classes='buttons'):
+                yield Button(tr('完成'), variant='primary', id='close')
+
+    @on(Select.Changed, '#set-theme')
+    def _theme(self, event):
+        if event.value and event.value != self.app.theme:
+            self.app.theme = event.value
+
+    @on(Select.Changed, '#set-motion')
+    def _motion(self, event):
+        if event.value:
+            self.app.set_motion(event.value)
+
+    @on(Checkbox.Changed, '#set-splash')
+    def _splash(self, event):
+        from ..i18n import save_preference
+        save_preference(self.app.ctx.paths.ui_file, 'splash', bool(event.value))
 
     @on(Button.Pressed, '#close')
     def action_close(self):

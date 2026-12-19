@@ -8,7 +8,6 @@ from rich.syntax import Syntax
 from rich.text import Text
 from textual.binding import Binding
 from textual.containers import VerticalScroll
-from textual.screen import Screen
 from textual.widgets import Footer, Static, TabbedContent, TabPane
 
 from ...core import deployments, hints, yamlio
@@ -16,7 +15,8 @@ from ...core.describe import cert_domain, listener_ports, listener_security
 from ...core.errors import ConfigError, MScriptError
 from ...core.ports import listener_transports
 from ..dialogs import InputDialog, QRDialog
-from ..visual import badge, badges, color_for
+from ..base import MScreen
+from ..visual import TAG_COLORS, chip, code_chip, ink, relative_time
 from ..widgets import header, key_value_table, qr_text
 from .common import delete_node
 
@@ -25,7 +25,7 @@ def yaml_view(text):
     return Syntax(text, 'yaml', theme='ansi_dark', background_color='default', word_wrap=True)
 
 
-class NodeDetailScreen(Screen):
+class NodeDetailScreen(MScreen):
     SUB_TITLE = tr('节点详情')
     BINDINGS = [
         Binding('escape', 'app.pop_screen', tr('返回')),
@@ -58,11 +58,19 @@ class NodeDetailScreen(Screen):
         item = self.item
         if item.state and item.protocol:
             rows = list(item.protocol.summary(item.state['options']).items())
-            rows += [(tr('服务器地址'), item.state.get('public_ip')), (tr('部署时间'), item.state.get('created')),
-                     (tr('更新时间'), item.state.get('updated'))]
+            rows += [(tr('服务器地址'), item.state.get('public_ip')),
+                     (tr('部署时间'), self.when(item.state.get('created'))),
+                     (tr('更新时间'), self.when(item.state.get('updated')))]
             return rows
         return [(tr('类型'), item.listener.get('type')), (tr('端口'), listener_ports(item.listener)),
                 (tr('安全层 / 伪装'), listener_security(item.listener))]
+
+    @staticmethod
+    def when(value):
+        """时间和多久之前, 如 2026-12-19 22:10 · 3 天前"""
+        if not value:
+            return value
+        return f"{str(value).replace('T', ' ')[:16]}  ·  {relative_time(value)}"
 
     def notes_text(self):
         item, client = self.item, self.client
@@ -108,15 +116,13 @@ class NodeDetailScreen(Screen):
     def compose(self):
         yield header()
         if self.error:
-            yield Static(Text(self.error, style='red'), classes='panel')
+            yield Static(ink((self.error, "$bad")), classes='panel')
             yield Footer()
             return
         listener = self.item.listener
-        title = Text()
-        title.append_text(badges(badge(self.item.label, color_for(self.item.label)),
-                                 badge(listener_ports(listener), "#38BDF8"),
-                                 badge(listener_security(listener), "#A78BFA")))
-        title.append(f"  {self.item.name}", style='bold')
+        title = ink(code_chip(self.item.label), " ", (self.item.name, "bold $heading"), "   ",
+                    chip(self.item.label, TAG_COLORS['transport']), " ", chip(listener_ports(listener), TAG_COLORS['transport']), " ",
+                    chip(listener_security(listener), TAG_COLORS['feature']))
         yield Static(title, classes='protocol-title')
         with TabbedContent(id='tabs'):
             with TabPane(tr('概要'), id='tab-summary'):

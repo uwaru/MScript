@@ -29,6 +29,7 @@ class MScriptCommands(Provider):
             (tr('应用配置修改'), tr('预览草稿的差异, 校验后写入并重新加载'), partial(app.open_screen, 'apply'), True),
             (tr('服务管理'), tr('运行状态、重启、卸载'), partial(app.open_screen, 'service'), True),
             (tr('实时日志'), tr('查看 mihomo 的实时日志'), partial(app.open_screen, 'logs'), True),
+            (tr('实时连接'), tr('当前连接的目标、节点、出站和速率'), partial(app.open_screen, 'connections'), True),
             (tr('订阅链接'), tr('管理订阅链接: 新建、二维码、age 加密、服务器设置'), partial(app.open_module, 'subscription'),
              True),
             (tr('新建订阅链接'), tr('用客户端配置生成 HTTPS 订阅链接'), app.new_subscription, False),

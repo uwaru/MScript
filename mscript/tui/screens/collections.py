@@ -12,13 +12,16 @@ from rich.text import Text
 from ruamel.yaml.comments import CommentedMap
 from textual import on, work
 from textual.binding import Binding
-from textual.screen import Screen
 from textual.widgets import DataTable, Footer, Static
 
 from ...core import groups, links, outbounds, providers, rules, rulesets, yamlio
 from ...core.errors import DownloadError
 from ...system import net
 from ..dialogs import ChoiceDialog, ConfirmDialog, ImportDialog
+from ..base import MScreen
+from ..components import HintBar, hint_bar
+from ..theme import tone
+from ..visual import code_chip_text
 from ..widgets import header
 from .editors import FormScreen, YamlEditScreen
 
@@ -30,7 +33,7 @@ def item_yaml(data):
     return yamlio.dumps(data, yamlio.make_yaml(ignore_aliases=True))
 
 
-class CollectionScreen(Screen):
+class CollectionScreen(MScreen):
     """命名集合的通用管理屏幕, 子类设置 KIND / TITLE / COLUMNS 并实现 row / form / check_item"""
 
     KIND = ''
@@ -59,7 +62,7 @@ class CollectionScreen(Screen):
         if self.DESCRIPTION:
             yield Static(self.DESCRIPTION, classes='hint', markup=False)
         yield DataTable(id='items', cursor_type='row', zebra_stripes=True)
-        yield Static(id='hint', classes='hint')
+        yield hint_bar()
         yield Footer()
 
     def on_mount(self):
@@ -84,11 +87,20 @@ class CollectionScreen(Screen):
         items = self.session.items(self.KIND)
         self.row_names = [name for name, _ in items]
         for index, (name, item) in enumerate(items):
-            table.add_row(*[Text(str(cell)) for cell in self.row(name, yamlio.to_plain(item))], key=str(index))
+            cells = list(self.row(name, yamlio.to_plain(item)))
+            first = code_chip_text(str(cells[0]))
+            first.append(f" {cells[0]}", style=f"bold {tone('heading')}")
+            rest = [Text(str(cell), style=tone('foreground' if column == 0 else 'muted'))
+                    for column, cell in enumerate(cells[1:])]
+            table.add_row(first, *rest, key=str(index))
         names = self.row_names
         if current in names:
             table.move_cursor(row=names.index(current))
-        self.query_one('#hint', Static).update(self.hint_text(len(items)))
+        hint = self.query_one('#hint', HintBar)
+        if items:
+            hint.calm(self.hint_text(len(items)))
+        else:
+            hint.urgent(tr('这里还是空的 · 按 a 新增第一项'))
 
     def selected_name(self):
         table = self.query_one('#items', DataTable)
@@ -330,10 +342,35 @@ class GroupsScreen(CollectionScreen):
     KIND = 'proxy-groups'
     TITLE = tr('代理组 (proxy-groups)')
     DESCRIPTION = tr('把代理组合起来手动选择、自动测速或故障转移; 规则的出站可以是代理组')
-    COLUMNS = (tr('名称'), tr('类型'), tr('成员'))
+    COLUMNS = (tr('名称'), tr('类型'), tr('成员'), tr('运行中选择'))
 
     def row(self, name, item):
-        return name, item.get('type', ''), groups.describe(item)
+        return name, item.get('type', ''), groups.describe(item), self.live_text(name)
+
+    def live_text(self, name):
+        """mihomo 中这个组当前选择的成员和延迟(外部控制器只读数据)"""
+        states = getattr(self, 'states', None)
+        if states is None:
+            return "—"
+        if name not in states:
+            return tr('未生效(应用修改后可见)')
+        current, delay = states[name]
+        return f"→ {current}" + (f" · {delay} ms" if delay else "")
+
+    def on_mount(self):
+        self.states = None
+        self.fetch_states()
+
+    @work(thread=True, exclusive=True, group='group-states')
+    def fetch_states(self):
+        from ..live import group_states
+        states = group_states(self.ctx)
+        if states is not None:
+            self.app.call_from_thread(self._show_states, states)
+
+    def _show_states(self, states):
+        self.states = states
+        self.load()
 
     def form(self, name):
         group = self.session.get_plain(self.KIND, name) if name is not None else None

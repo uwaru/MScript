@@ -9,6 +9,7 @@ import threading
 from rich.text import Text
 
 from ..system.report import Reporter
+from .theme import tone
 
 
 class LogReporter(Reporter):
@@ -36,27 +37,32 @@ class LogReporter(Reporter):
     def _write(self, text, style=''):
         self._call(self.log.write, Text(text, style=style))
 
+    def _write_tagged(self, tag, tag_style, text, style=''):
+        line = Text(tag, style=tag_style)
+        line.append(" " + text, style=style)
+        self._call(self.log.write, line)
+
     def step(self, message):
-        self._write(f"▶ {message}", 'bold')
+        self._write_tagged(" ▶ ", f"bold {tone('on-signal')} on {tone('signal')}", message, f"bold {tone('heading')}")
         if self.steps is not None:
             self._call(self.steps.start, message)
 
     def info(self, message):
-        self._write(f"  {message}")
+        self._write(f"    {message}", tone('foreground'))
 
     def success(self, message):
-        self._write(f"✔ {message}", 'green')
+        self._write_tagged(" ✓ ", f"bold {tone('ok')}", message, tone('ok'))
 
     def warn(self, message):
-        self._write(f"⚠ {message}", 'yellow')
+        self._write_tagged(" ▲ ", f"bold {tone('warn')}", message, tone('warn'))
 
     def error(self, message):
-        self._write(f"✘ {message}", 'bold red')
+        self._write_tagged(" ✗ ", f"bold {tone('chip-text')} on {tone('bad')}", message, f"bold {tone('bad')}")
 
     def output(self, text):
         """命令输出原文(暗色)"""
         for line in text.splitlines():
-            self._write(f"    {line}", 'dim')
+            self._write(f"      {line}", tone('faint'))
 
     def progress(self, done, total=None):
         """下载进度: 更新进度条, 每 25% 在日志中写一行"""
@@ -67,7 +73,7 @@ class LogReporter(Reporter):
         percent = done * 100 // total
         if percent >= self.last_percent + 25 or (done >= total and self.last_percent < 100):
             self.last_percent = percent
-            self._write(tr('  已下载 {percent}%  ({v0} / {v1} KiB)').format(percent=percent, v0=done // 1024, v1=total // 1024), 'dim')
+            self._write(tr('  已下载 {percent}%  ({v0} / {v1} KiB)').format(percent=percent, v0=done // 1024, v1=total // 1024), tone('faint'))
 
     def _update_bar(self, done, total):
         self.bar.display = True
