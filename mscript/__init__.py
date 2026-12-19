@@ -5,4 +5,4 @@
     mscript.system  副作用: systemd/Docker、acme.sh、mihomo 下载与密钥生成等外部命令
 """
 
-__version__ = "3.2.0"
+__version__ = "3.2.1"

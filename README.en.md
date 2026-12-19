@@ -651,6 +651,10 @@ cd ~ && rm -rf MScript-main main.zip
 
 ## 📝 Changelog
 
+### v3.2.1 (2026-12-19)
+
+- Fixed form text fields (node name, port, password, etc.) not showing what you type
+
 ### v3.2.0 (2026-12-19)
 
 - New look: dark, day and high-contrast themes with square, flat panels; protocols and outbounds use fixed colours and letter codes; the top bar shows where you are, the service status and unapplied draft changes, and the hint bar at the bottom suggests the next step

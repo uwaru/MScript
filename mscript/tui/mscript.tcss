@@ -153,10 +153,14 @@ Input {
 }
 
 Input.-textual-compact {
+    border: none;
+    height: 1;
+    padding: 0 1;
     background: $panel;
 }
 
 Input.-textual-compact:focus {
+    border: none;
     background: $panel;
     background-tint: $signal 12%;
 }
