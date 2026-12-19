@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from .. import forms, gen, transport as tp, validators
+from .. import forms, gen, security, transport as tp, validators
 from .base import ClientArtifacts, Protocol, credential_error
 
 KEX = "mlkem768x25519plus"
@@ -150,7 +150,7 @@ class VlessEncryption(Protocol):
     def build_client(self, opts, public_ip):
         proxy = {
             'name': f'VlessEnc|{opts["encryption_mode"]}|{opts["rtt_mode"]}',
-            'server': public_ip,
+            'server': security.client_server(None, public_ip, tp.cdn_domain(opts['transport'])),
             'type': 'vless',
             'port': opts['port'],
             'uuid': opts['uuid'],

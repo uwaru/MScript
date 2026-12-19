@@ -133,3 +133,43 @@ def regenerate_client(config_dir, name, public_ip):
     state.record(name, protocol.key, entry['options'], artifacts, public_ip)
     state.save()
     return artifacts
+
+
+def cdn_supported(entry):
+    """节点(状态文件中的记录)能否经过 CDN: WS / gRPC / XHTTP 传输层, 安全层为 TLS 或无 TLS"""
+    from .transport import CDN_TRANSPORTS
+    options = (entry or {}).get('options') or {}
+    transport = options.get('transport')
+    if not isinstance(transport, dict) or transport.get('type') not in CDN_TRANSPORTS:
+        return False
+    sec = options.get('security')
+    return (sec or {}).get('mode') in ('tls', 'none', None)
+
+
+def set_cdn(config_dir, name, cdn):
+    """修改节点的 CDN 域名(None 或空字符串表示直连服务器 IP)并重新生成客户端配置
+
+    只影响客户端配置, 服务端 listener 不变。
+
+    Returns:
+        ClientArtifacts
+    Raises:
+        KeyError: 状态文件中没有这个节点的记录
+        ValidationError: CDN 域名不合法或节点不能经过 CDN
+    """
+    from .errors import ValidationError
+    from .transport import with_cdn
+    state, _ = load_state(config_dir)
+    entry = state.get(name)
+    if not entry:
+        raise KeyError(name)
+    if cdn and not cdn_supported(entry):
+        raise ValidationError("只有 WS / gRPC / XHTTP 传输层(TLS 或无 TLS)的节点可以经过 CDN")
+    protocol = protocols.get(entry['protocol'])
+    options = dict(entry['options'])
+    options['transport'] = with_cdn(options['transport'], cdn)
+    protocol.check(options)
+    artifacts = protocol.build_client(options, entry.get('public_ip'))
+    state.record(name, protocol.key, options, artifacts, entry.get('public_ip'))
+    state.save()
+    return artifacts

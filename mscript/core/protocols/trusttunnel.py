@@ -91,7 +91,7 @@ class TrustTunnel(Protocol):
         proxy = {
             'name': f"TrustTunnel|{domain}",
             'type': 'trusttunnel',
-            'server': domain,
+            'server': security.client_server(sec, public_ip),
             'port': opts['port'],
             'username': opts['username'],
             'password': opts['password'],

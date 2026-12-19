@@ -95,7 +95,7 @@ class Tuic(Protocol):
         proxy = {
             'name': name,
             'type': 'tuic',
-            'server': domain,
+            'server': security.client_server(sec, public_ip),
             'port': opts['port'],
             'uuid': opts['uuid'],
             'password': opts['password'],
@@ -114,7 +114,7 @@ class Tuic(Protocol):
             'allow_insecure': '1' if sec['use_self_signed'] else '0',
         }
         userinfo = f"{quote(opts['uuid'], safe='')}:{quote(opts['password'], safe='')}"
-        uris = [build_uri('tuic', userinfo, domain, opts['port'], params, name)]
+        uris = [build_uri('tuic', userinfo, proxy['server'], opts['port'], params, name)]
 
         notes = [note for note in (security.self_signed_warning(sec), security.ech_note(sec)) if note]
         # TUIC 主要使用 UDP, 同时开放 TCP 以防万一

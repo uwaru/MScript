@@ -160,7 +160,7 @@ class Hysteria2(Protocol):
         proxy = {
             'name': name,
             'type': 'hysteria2',
-            'server': domain,
+            'server': security.client_server(sec, public_ip),
             'port': opts['port'],
             'password': opts['password'],
             **security.client_fields(sec, sni_key='sni', tls_flag=False, fingerprint=False),
@@ -181,7 +181,7 @@ class Hysteria2(Protocol):
         if opts['obfs_type'] and opts['obfs_password']:
             params['obfs'] = opts['obfs_type']
             params['obfs-password'] = opts['obfs_password']
-        uris = [build_uri('hysteria2', opts['password'], domain, opts['port'], params, name)]
+        uris = [build_uri('hysteria2', opts['password'], proxy['server'], opts['port'], params, name)]
 
         notes = [note for note in (security.self_signed_warning(sec), security.ech_note(sec)) if note]
         notes.append("客户端配置中的 up/down 是客户端视角(客户端上行 = 服务器下行), 建议设置为实际带宽的 80-90%")

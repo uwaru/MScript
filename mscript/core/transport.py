@@ -26,25 +26,53 @@ CONGESTION_CONTROLLERS = ('bbr', 'cubic', 'new_reno')
 
 # ============================= 传输层 =============================
 
-def make_transport(kind='tcp', path=None, service_name=None):
-    """构造传输层选项; path / service_name 留空随机生成, 路径会补上开头的 '/'"""
+CDN_TRANSPORTS = ('ws', 'grpc', 'xhttp')
+
+
+def make_transport(kind='tcp', path=None, service_name=None, cdn=None):
+    """构造传输层选项; path / service_name 留空随机生成, 路径会补上开头的 '/'
+
+    Args:
+        cdn: 客户端经过的 CDN 域名(只对 WS / gRPC / XHTTP 有效), None 表示直连服务器 IP
+    """
     if kind in ('ws', 'xhttp'):
         path = (path or '').strip() or gen.random_path()
         if not path.startswith('/'):
             path = '/' + path
-        return {'type': kind, 'path': path}
-    if kind == 'grpc':
-        return {'type': 'grpc', 'service_name': (service_name or '').strip() or gen.random_service_name()}
-    return {'type': 'tcp'}
+        transport = {'type': kind, 'path': path}
+    elif kind == 'grpc':
+        transport = {'type': 'grpc', 'service_name': (service_name or '').strip() or gen.random_service_name()}
+    else:
+        return {'type': 'tcp'}
+    return with_cdn(transport, cdn)
+
+
+def cdn_domain(transport):
+    """客户端经过的 CDN 域名, 不经过 CDN 时返回 None"""
+    if not isinstance(transport, dict) or transport.get('type') not in CDN_TRANSPORTS:
+        return None
+    return transport.get('cdn') or None
+
+
+def with_cdn(transport, cdn):
+    """设置或清除 CDN 域名, 返回新的传输层选项"""
+    result = {key: value for key, value in transport.items() if key != 'cdn'}
+    cdn = (cdn or '').strip()
+    if cdn and result.get('type') in CDN_TRANSPORTS:
+        result['cdn'] = cdn
+    return result
 
 
 def transport_summary(transport):
     """传输层摘要"""
     if transport['type'] in ('ws', 'xhttp'):
-        return f"{TRANSPORT_LABELS[transport['type']].split(' ')[0]} (路径 {transport['path']})"
-    if transport['type'] == 'grpc':
-        return f"gRPC (服务名 {transport['service_name']})"
-    return "TCP"
+        text = f"{TRANSPORT_LABELS[transport['type']].split(' ')[0]} (路径 {transport['path']})"
+    elif transport['type'] == 'grpc':
+        text = f"gRPC (服务名 {transport['service_name']})"
+    else:
+        return "TCP"
+    cdn = cdn_domain(transport)
+    return f"{text}, 经过 CDN {cdn}" if cdn else text
 
 
 def transport_listener_fields(transport):
@@ -59,7 +87,8 @@ def transport_listener_fields(transport):
 
 
 def transport_client_fields(transport, host=None):
-    """客户端传输层字段; host 为 HTTP Host(经过 CDN 时需要)"""
+    """客户端传输层字段; host 为 HTTP Host, 经过 CDN 时使用 CDN 域名"""
+    host = cdn_domain(transport) or host
     if transport['type'] == 'ws':
         opts = {'path': transport['path']}
         if host:
@@ -76,7 +105,8 @@ def transport_client_fields(transport, host=None):
 
 
 def transport_uri_params(transport, host=None):
-    """分享链接中的传输层参数(v2rayN 格式)"""
+    """分享链接中的传输层参数(v2rayN 格式); 经过 CDN 时 host 使用 CDN 域名"""
+    host = cdn_domain(transport) or host
     if transport['type'] == 'ws':
         params = {'type': 'ws', 'path': transport['path']}
     elif transport['type'] == 'grpc':
@@ -91,11 +121,15 @@ def transport_uri_params(transport, host=None):
 
 
 def cdn_note(transport):
-    """非 TCP 传输层经过 CDN 时的提示"""
-    if transport['type'] == 'tcp':
+    """CDN 相关提示: 经过 CDN 时提醒 CDN 的设置, 可以经过 CDN 但未开启时说明如何开启"""
+    if transport['type'] not in CDN_TRANSPORTS:
         return None
-    return (f"如果通过 CDN/反代访问: 客户端 server 改为 CDN 域名, 设置 tls: true 和 servername, "
-            f"并在 {transport['type']}-opts 中填写 Host; 服务端端口需要是 CDN 支持回源的端口")
+    cdn = cdn_domain(transport)
+    if cdn:
+        return (f"客户端经过 CDN 域名 {cdn} 连接: 请在 CDN 中为该域名开启代理(Cloudflare 的橙色云朵)"
+                f"和 {TRANSPORT_LABELS[transport['type']].split(' ')[0]} 支持, 回源到本机这个端口"
+                f"(端口需要是 CDN 支持回源的端口)")
+    return "客户端直连服务器 IP; 需要经过 CDN 时在节点详情中按 n 填写 CDN 域名"
 
 
 # ============================= 多路复用 =============================

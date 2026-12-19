@@ -15,7 +15,7 @@ def share_link(opts, name, server):
     if sec['mode'] not in ('tls', 'none'):
         return None
 
-    domain = sec.get('domain', '')
+    domain = tp.cdn_domain(transport) or sec.get('domain', '')
     data = {
         'v': '2',
         'ps': name,
@@ -101,7 +101,8 @@ class Vmess(Protocol):
     def build_client(self, opts, public_ip):
         sec = opts['security']
         transport = opts['transport']
-        server = security.client_server(sec, public_ip)
+        cdn = tp.cdn_domain(transport)
+        server = security.client_server(sec, public_ip, cdn)
         mode_name = security.mode_name(sec)
         name = f"VMess|{mode_name}|{security.host(sec, public_ip)}"
 
@@ -116,12 +117,13 @@ class Vmess(Protocol):
             'udp': True,
         }
         proxy.update(tp.transport_client_fields(transport, host=sec.get('domain')))
-        proxy.update(security.client_fields(sec, sni_key='servername'))
+        proxy.update(security.client_fields(sec, sni_key='servername', cdn=cdn))
         proxy.update(tp.mux_client_fields(opts['mux']))
 
         uri = share_link(opts, name, server)
-        notes = [note for note in (security.self_signed_warning(sec), security.ech_note(sec)) if note]
-        if sec['mode'] == 'tls' and sec['use_self_signed']:
+        notes = [note for note in (security.self_signed_warning(sec) if not cdn else None, security.ech_note(sec),
+                                   tp.cdn_note(transport)) if note]
+        if sec['mode'] == 'tls' and sec['use_self_signed'] and not cdn:
             notes.append("使用自签证书时, 导入分享链接后请在客户端中开启「跳过证书验证」")
         return ClientArtifacts(f"VMess ({mode_name} 模式)", [proxy], [uri] if uri else [], notes=notes,
                                firewall=('tcp',))

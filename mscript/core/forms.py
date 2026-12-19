@@ -341,12 +341,26 @@ def transport_fields(protocol):
               visible=lambda values: transport_kind(protocol, values) in ('ws', 'xhttp')),
         Field('service_name', 'gRPC 服务名', placeholder=RANDOM_PLACEHOLDER, section=SECTION_TRANSPORT,
               visible=lambda values: transport_kind(protocol, values) == 'grpc'),
+        Field('cdn', '通过 CDN 访问', 'bool', default=False, section=SECTION_TRANSPORT,
+              visible=lambda values: cdn_available(protocol, values),
+              help="不开启时客户端直连服务器 IP; 开启后客户端连接 CDN 域名(之后可以在节点详情中修改)"),
+        Field('cdn_domain', 'CDN 域名', required=True, section=SECTION_TRANSPORT,
+              placeholder="已在 CDN 上开启代理并回源到本机的域名",
+              visible=lambda values: cdn_available(protocol, values) and bool(values.get('cdn')),
+              check=lambda value, values, ctx: validators.domain_error(value)),
     ]
+
+
+def cdn_available(protocol, values):
+    """当前选项能否经过 CDN: WS / gRPC / XHTTP 传输层, 且安全层是 TLS 或无 TLS(Reality / 伪装无法经过 CDN)"""
+    return (transport_kind(protocol, values) in tp.CDN_TRANSPORTS
+            and security_mode(protocol, values) in ('tls', 'none', None))
 
 
 def build_transport(protocol, values):
     kind = transport_kind(protocol, values)
-    return tp.make_transport(kind, text(values, 'path'), text(values, 'service_name'))
+    cdn = text(values, 'cdn_domain') if values.get('cdn') and cdn_available(protocol, values) else None
+    return tp.make_transport(kind, text(values, 'path'), text(values, 'service_name'), cdn=cdn)
 
 
 # ============================= 多路复用 =============================

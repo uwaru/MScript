@@ -95,7 +95,8 @@ class Vless(Protocol):
     def build_client(self, opts, public_ip):
         sec = opts['security']
         transport = opts['transport']
-        server = security.client_server(sec, public_ip)
+        cdn = tp.cdn_domain(transport)
+        server = security.client_server(sec, public_ip, cdn)
         mode_name = security.mode_name(sec)
         name = f"Vless|{mode_name}|{security.host(sec, public_ip)}"
 
@@ -110,7 +111,7 @@ class Vless(Protocol):
         proxy.update(tp.transport_client_fields(transport, host=sec.get('domain')))
         if opts['flow']:
             proxy['flow'] = opts['flow']
-        proxy.update(security.client_fields(sec, sni_key='servername'))
+        proxy.update(security.client_fields(sec, sni_key='servername', cdn=cdn))
         proxy.update(tp.mux_client_fields(opts['mux']))
 
         # 分享链接只支持 TLS / Reality
@@ -127,10 +128,11 @@ class Vless(Protocol):
                 params['sid'] = sec['short_id']
             params.update(tp.transport_uri_params(transport, host=sec.get('domain')))
             if sec['mode'] == 'tls':
-                params['insecure'] = '1' if sec['use_self_signed'] else '0'
+                params['insecure'] = '1' if sec['use_self_signed'] and not cdn else '0'
             uris = [build_uri('vless', opts['uuid'], server, opts['port'], params, name)]
 
-        notes = [note for note in (security.self_signed_warning(sec), security.ech_note(sec)) if note]
+        notes = [note for note in (security.self_signed_warning(sec) if not cdn else None, security.ech_note(sec),
+                                   tp.cdn_note(transport)) if note]
         return ClientArtifacts(f"Vless ({mode_name} 模式)", [proxy], uris, notes=notes, firewall=('tcp',))
 
     def summary(self, opts):

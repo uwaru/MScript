@@ -32,6 +32,7 @@ class NodeDetailScreen(Screen):
         Binding('u', 'copy_uri', '复制链接'),
         Binding('v', 'show_qr', '二维码'),
         Binding('g', 'regenerate', '重新生成'),
+        Binding('n', 'cdn', 'CDN 设置'),
         Binding('d', 'delete', '删除节点'),
     ]
 
@@ -166,6 +167,44 @@ class NodeDetailScreen(Screen):
             return
         self.app.push_screen(QRDialog(f"{self.item.label} · {self.node_name}", self.client.uris))
 
+    def action_cdn(self):
+        """修改是否经过 CDN: 开启时填写 CDN 域名, 关闭时客户端直连服务器 IP"""
+        from ...core import validators
+        from ...core.forms import Field
+        from ...core.transport import cdn_domain
+        from .editors import FormScreen
+        entry = self.item.state if self.item else None
+        if not entry:
+            self.notify("这个节点没有部署记录, 无法修改", severity='warning')
+            return
+        if not deployments.cdn_supported(entry):
+            self.notify("只有 WS / gRPC / XHTTP 传输层(TLS 或无 TLS)的节点可以经过 CDN", severity='warning')
+            return
+        current = cdn_domain(entry['options']['transport'])
+        fields = [
+            Field('cdn', "通过 CDN 访问", 'bool', default=bool(current), section="CDN",
+                  help="关闭时客户端直连服务器 IP; 开启时客户端连接 CDN 域名(SNI 和 Host 也使用该域名)"),
+            Field('cdn_domain', "CDN 域名", default=current or '', required=True, section="CDN",
+                  placeholder="已在 CDN 上开启代理并回源到本机的域名", visible=lambda v: bool(v.get('cdn')),
+                  check=lambda value, v, ctx: validators.domain_error(value)),
+        ]
+
+        def save(values):
+            cdn = (values.get('cdn_domain') or '').strip() if values.get('cdn') else None
+            try:
+                deployments.set_cdn(self.ctx.paths.config_dir, self.node_name, cdn)
+            except (KeyError, MScriptError) as e:
+                return str(e)
+            self.app.call_later(self.reopen, cdn)
+            return None
+        self.app.push_screen(FormScreen(f"CDN 设置 · {self.node_name}", fields, {}, save,
+                                        description="只修改客户端配置, 服务端不变; 修改后请重新生成订阅使用的客户端配置文件",
+                                        saved_message='', save_label="保存"))
+
+    def reopen(self, cdn):
+        self.app.switch_screen(NodeDetailScreen(self.ctx, self.node_name))
+        self.app.notify(f"客户端已改为经过 CDN {cdn} 连接" if cdn else "客户端已改为直连服务器 IP")
+
     def action_regenerate(self):
         if not (self.item and self.item.state):
             self.notify("这个节点没有部署记录, 无法重新生成", severity='warning')
@@ -183,7 +222,7 @@ class NodeDetailScreen(Screen):
             self.app.notify(f"已按服务器地址 {public_ip} 重新生成客户端配置")
 
         self.app.push_screen(InputDialog(
-            "重新生成客户端配置", "按新的服务器地址重新生成客户端配置(TLS 节点的客户端地址是域名, 不受影响):",
+            "重新生成客户端配置", "按新的服务器公网 IP 重新生成客户端配置(客户端 server 使用这个地址, TLS 节点的 SNI 仍是证书域名):",
             value=self.item.state.get('public_ip') or ''), regenerate)
 
     def action_delete(self):

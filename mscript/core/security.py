@@ -139,20 +139,24 @@ def camouflage_client_opts(camo):
     return {'restls-opts': {'password': camo['password'], 'version-hint': 'tls13'}}
 
 
-def client_fields(sec, sni_key='sni', tls_flag=True, fingerprint=True):
+def client_fields(sec, sni_key='sni', tls_flag=True, fingerprint=True, cdn=None):
     """客户端安全层字段
 
     Args:
         sni_key: VLESS/VMess 用 'servername', 其它协议用 'sni'
         tls_flag: 是否输出 tls: true (Trojan、QUIC 类等固定走 TLS 的协议不需要)
         fingerprint: 是否输出 client-fingerprint
+        cdn: 经过的 CDN 域名; TLS 由 CDN 终结, SNI 为 CDN 域名, 证书是 CDN 的(校验证书, 不使用 ECH)
     """
     mode = sec['mode']
     if mode == 'none':
         return {}
 
     fields = {'tls': True} if tls_flag else {}
-    if mode == 'tls':
+    if mode == 'tls' and cdn:
+        fields[sni_key] = cdn
+        fields['skip-cert-verify'] = False
+    elif mode == 'tls':
         fields[sni_key] = sec['domain']
         fields['skip-cert-verify'] = sec['use_self_signed']
         if sec.get('ech'):
@@ -168,9 +172,13 @@ def client_fields(sec, sni_key='sni', tls_flag=True, fingerprint=True):
     return fields
 
 
-def client_server(sec, public_ip):
-    """客户端连接地址: TLS 模式用域名(证书校验需要), 其它模式用服务器 IP"""
-    return sec['domain'] if sec['mode'] == 'tls' else public_ip
+def client_server(sec, public_ip, cdn=None):
+    """客户端连接地址: 经过 CDN 时为 CDN 域名, 否则为服务器公网 IP
+
+    TLS 模式的证书域名通过 SNI(sni / servername)传递, 不依赖域名解析;
+    自签证书使用的域名不一定解析到本机, 用域名作为地址会连接失败。
+    """
+    return cdn or public_ip
 
 
 # ============================= 展示 =============================

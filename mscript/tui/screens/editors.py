@@ -35,8 +35,10 @@ class FormScreen(Screen):
         Binding('ctrl+s', 'save', '保存'),
     ]
     SAVE_LABEL = "保存到草稿"
+    SAVED_MESSAGE = "已保存到草稿, 在「配置模块」中按 a 应用修改"
 
-    def __init__(self, title, fields, values=None, on_save=None, description='', form_ctx=None):
+    def __init__(self, title, fields, values=None, on_save=None, description='', form_ctx=None, saved_message=None,
+                 save_label=None):
         super().__init__()
         self.title_text = title
         self.sub_title = title.split(' · ')[0]
@@ -45,6 +47,9 @@ class FormScreen(Screen):
         self.on_save = on_save
         self.description = description
         self.form_ctx = form_ctx or FormContext()
+        self.saved_message = self.SAVED_MESSAGE if saved_message is None else saved_message
+        if save_label:
+            self.SAVE_LABEL = save_label
 
     def compose(self):
         yield header()
@@ -100,7 +105,8 @@ class FormScreen(Screen):
             self.show_errors(errors)
             return
         self.app.pop_screen()
-        self.app.notify("已保存到草稿, 在「配置模块」中按 a 应用修改")
+        if self.saved_message:
+            self.app.notify(self.saved_message)
 
 
 class YamlEditScreen(Screen):

@@ -165,6 +165,14 @@ class Protocol:
             mode = sec.get('mode') if sec else None
             if transport.get('type') not in self.transport_choices(mode):
                 errors.append(f"{self.name} 在当前安全模式下不支持 {transport.get('type')} 传输层")
+            cdn = transport.get('cdn')
+            if cdn:
+                if transport.get('type') not in ('ws', 'grpc', 'xhttp') or mode not in ('tls', 'none', None):
+                    errors.append("只有 WS / gRPC / XHTTP 传输层(TLS 或无 TLS)可以经过 CDN")
+                else:
+                    error = validators.domain_error(cdn)
+                    if error:
+                        errors.append(f"CDN 域名: {error}")
         mux = opts.get('mux')
         if mux:
             if not self.supports_mux:

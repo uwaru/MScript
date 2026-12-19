@@ -46,7 +46,7 @@ class SubscriptionServer(ThreadingHTTPServer):
         self.config_mtime = None
         self.context = None
         self.cert_mtimes = None
-        self.last_check = 0.0
+        self.last_check = None
         self.reload(force=True)
         if self.config.server is None:
             raise ConfigError("订阅配置中没有 server 部分")
@@ -69,7 +69,7 @@ class SubscriptionServer(ThreadingHTTPServer):
     def reload(self, force=False):
         """订阅配置或证书文件变化时重新读取; 读取失败时继续使用旧的配置"""
         now = time.monotonic()
-        if not force and now - self.last_check < CHECK_INTERVAL:
+        if not force and self.last_check is not None and now - self.last_check < CHECK_INTERVAL:
             return
         with self.lock:
             self.last_check = now
