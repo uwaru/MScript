@@ -508,3 +508,82 @@ QRDialog, HelpDialog {
     width: auto;
     align-horizontal: center;
 }
+
+/* 开关与多选: ✓ 绿色, ✗ 暗红 */
+
+Toggle {
+    min-width: 12;
+}
+
+.form-line Toggle {
+    width: 12;
+}
+
+Toggle > .toggle--button {
+    color: $error 80%;
+    background: $panel-lighten-1;
+}
+
+Toggle.-on > .toggle--button {
+    color: $background;
+    background: $success;
+    text-style: bold;
+}
+
+Toggle:focus > .toggle--button {
+    background: $panel-lighten-2;
+}
+
+Toggle.-on:focus > .toggle--button {
+    background: $success-lighten-1;
+}
+
+MultiSelect > .selection-list--button,
+MultiSelect > .selection-list--button-highlighted {
+    color: $error 80%;
+    background: $panel-lighten-1;
+}
+
+MultiSelect > .selection-list--button-selected,
+MultiSelect > .selection-list--button-selected-highlighted {
+    color: $background;
+    background: $success;
+    text-style: bold;
+}
+
+/* 订阅链接 */
+
+#sub-result {
+    height: 1fr;
+    padding: 0 1;
+}
+
+#sub-qr-box {
+    width: auto;
+    min-width: 40;
+    max-width: 75;
+    height: 100%;
+    border: round $accent 60%;
+    border-title-color: $accent;
+    background: $surface;
+    padding: 0 1;
+}
+
+#sub-info-box {
+    width: 1fr;
+    height: 100%;
+    margin-left: 1;
+    border: round $primary 60%;
+    border-title-color: $primary;
+    background: $surface;
+    padding: 0 1;
+}
+
+#subs {
+    height: 1fr;
+    margin: 0 1;
+}
+
+#sub-server {
+    margin: 1 1 0 1;
+}

@@ -181,3 +181,10 @@ def export_file(paths, prefix, text, now=None):
     target = paths.config_dir / MSCRIPT_DIR / EXPORT_DIR / f"{prefix}-{stamp}.yaml"
     yamlio.write_text_atomic(target, text, mode=0o600)
     return target
+
+
+def export_named(paths, name, text):
+    """把内容写到工作目录下的 mscript/exports/<name>.yaml(权限 600, 覆盖同名文件), 返回路径"""
+    target = paths.config_dir / MSCRIPT_DIR / EXPORT_DIR / f"{name}.yaml"
+    yamlio.write_text_atomic(target, text, mode=0o600)
+    return target

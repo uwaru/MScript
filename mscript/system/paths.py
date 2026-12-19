@@ -20,6 +20,7 @@ class Paths:
     acme_home: Path = field(default_factory=_default_acme_home)
     mihomo_image: str = "metacubex/mihomo:latest"
     ui_file: Path = Path("/root/.config/mscript/ui.yaml")         # 界面偏好(主题)
+    sub_service_file: Path = Path("/etc/systemd/system/mscript-sub.service")   # 订阅服务器
 
     @classmethod
     def under(cls, root):
@@ -31,6 +32,7 @@ class Paths:
             mihomo_bin=root / "usr" / "local" / "bin" / "mihomo",
             acme_home=root / "root" / ".acme.sh",
             ui_file=root / "root" / ".config" / "mscript" / "ui.yaml",
+            sub_service_file=root / "etc" / "systemd" / "system" / "mscript-sub.service",
         )
 
     @property

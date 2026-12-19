@@ -259,6 +259,19 @@ class DeployProgressScreen(Screen):
         back.label = "返回首页" if succeeded else "返回修改"
         if succeeded:
             self.query_one('#view', Button).focus()
+            self.prompt_subscription()
+
+    def prompt_subscription(self):
+        """部署成功后询问是否生成完整的客户端配置并创建订阅链接"""
+        def answered(ok):
+            if ok:
+                from .export import ClientExportScreen
+                self.app.push_screen(ClientExportScreen(self.ctx, then_subscribe=True))
+        self.app.push_screen(ConfirmDialog(
+            "生成客户端配置和订阅链接?",
+            "节点已经部署好。是否现在用所有节点生成完整的客户端配置(分流规则、DNS 等), "
+            "并创建订阅链接?\n客户端填写订阅链接即可一键导入, 以后重新生成配置时自动更新。\n\n"
+            "也可以稍后在首页按 b 或在「配置模块 → 订阅链接」中创建。", "生成并创建订阅"), answered)
 
     @on(Button.Pressed, '#qr')
     def _qr(self):

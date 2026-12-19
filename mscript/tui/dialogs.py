@@ -10,7 +10,7 @@ from textual.screen import ModalScreen
 from textual.widgets import Button, Checkbox, Input, Label, OptionList, Static, TextArea
 from textual.widgets.option_list import Option
 
-from .widgets import key_value_table
+from .widgets import Toggle, key_value_table
 
 
 class ConfirmDialog(ModalScreen):
@@ -144,9 +144,9 @@ class UninstallDialog(ModalScreen):
             with VerticalScroll(classes='dialog-scroll'):
                 yield Static("将删除以下内容:\n" + "\n".join(f"  • {item}" for item in plan.items), markup=False)
                 if plan.has_docker:
-                    yield Checkbox("同时删除 Mihomo Docker 镜像", id='remove-image')
+                    yield Toggle("同时删除 Mihomo Docker 镜像", id='remove-image')
                 for index, domain in enumerate(plan.mscript_domains):
-                    yield Checkbox(f"从 acme.sh 移除证书 {domain}", value=True, id=f"cert-{index}")
+                    yield Toggle(f"从 acme.sh 移除证书 {domain}", value=True, id=f"cert-{index}")
                 if others:
                     yield Static(f"acme.sh 中的其它证书不会处理: {', '.join(others)}", markup=False, classes='hint')
                 yield Static(f"输入 {self.CONFIRM_WORD} 确认卸载:", markup=False)

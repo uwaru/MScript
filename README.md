@@ -16,7 +16,7 @@ MScript(M-TUI)是一个基于 [Mihomo](https://github.com/MetaCubeX/mihomo) 的�
 
 - **部署**：一键部署和管理 13 种代理协议，所有协议都以 Mihomo listener 的形式运行，可以同时部署多个；部署完成后直接给出可导入客户端的配置、分享链接和二维码
 - **分流与配置**：可视化编辑出站代理、代理组、规则集合(Geo / SukkaW 预设)、规则、DNS、TUN、嗅探等模块，分流向导选好规则集合和出站即可生成规则；修改先预览差异、`mihomo -t` 校验后再应用，随时可以撤销
-- **客户端**：用已部署的节点一键生成可直接导入的完整客户端配置
+- **客户端与订阅**：用已部署的节点一键生成可直接导入的完整客户端配置，并发布为 HTTPS **订阅链接**(域名证书 / IP 证书 / 自签证书，可选 age 加密)，扫码即可导入
 
 无需复杂配置，适合新手和进阶用户。
 
@@ -32,6 +32,7 @@ MScript(M-TUI)是一个基于 [Mihomo](https://github.com/MetaCubeX/mihomo) 的�
 - 📋 **节点详情** - 随时查看每个节点的 YAML、Compact、分享链接和二维码，一键复制
 - 🔀 **服务端分流** - 出站代理(WARP 等，支持分享链接/订阅导入)、代理集合、代理组、规则集合(Geo / SukkaW 预设)、规则与子规则编辑；分流向导选好规则集合和出站即可生成规则
 - 🧩 **其它模块** - DNS(fake-ip / redir-host 模板)、常规设置、TUN、嗅探，以及任意顶层配置的 YAML 编辑
+- 🔗 **订阅链接** - 把客户端配置发布为 HTTPS 订阅链接和二维码：域名证书、IP 证书或自签证书，自定义或随机访问路径，可选 age 加密；随时修改订阅对应的配置文件和设置
 - 📦 **客户端配置** - 用已部署的节点一键生成可直接导入的完整客户端配置(代理组、分流规则、DNS、TUN)
 - ✅ **先校验再应用** - 修改先进入草稿，预览差异、`mihomo -t` 校验通过后才写入，支持热重载和从备份撤销
 - 💾 **配置安全** - 修改 `config.yaml` 时保留其中的注释和手写内容，每次修改前自动备份
@@ -48,8 +49,8 @@ MScript(M-TUI)是一个基于 [Mihomo](https://github.com/MetaCubeX/mihomo) 的�
 | ![分流总览](screenshots/overview.png) | ![分流向导](screenshots/wizard.png) |
 | **配置模块：分流、出站、基础设置分组卡片** | **实时日志：按等级着色，高亮规则与出站** |
 | ![配置模块](screenshots/modules.png) | ![实时日志](screenshots/logs.png) |
-| **命令面板(Ctrl+P)：搜索并跳转到任意功能** | **首页：实时状态、流量趋势、节点预览** |
-| ![命令面板](screenshots/palette.png) | ![首页](screenshots/dashboard.png) |
+| **命令面板(Ctrl+P)：搜索并跳转到任意功能** | **订阅链接：HTTPS 订阅 + 二维码，可选 age 加密** |
+| ![命令面板](screenshots/palette.png) | ![订阅链接](screenshots/subscription-result.png) |
 
 ## 🌐 支持协议
 
@@ -194,6 +195,7 @@ export UV_PYTHON_INSTALL_DIR=$PWD/.uv/python UV_CACHE_DIR=$PWD/.uv/cache
 | `o` | 分流总览 |
 | `s` | 服务管理 |
 | `l` | 实时日志 |
+| `b` | 订阅链接 |
 | `r` | 刷新 |
 | `q` | 退出 |
 
@@ -278,6 +280,33 @@ export UV_PYTHON_INSTALL_DIR=$PWD/.uv/python UV_CACHE_DIR=$PWD/.uv/cache
 1. 「出站代理」→ `a` → 选择 WireGuard / WARP 模板，填写 wgcf 生成的私钥和地址
 2. 「分流向导」→ 预设规则集合选择 `geosite-openai`、`geosite-anthropic`(或 `geosite-category-ai-!cn`)→ 出站选择「新建代理组」，名称 `AI`，成员选择 `WARP`、`DIRECT` → 预览并生成
 3. 回到「配置模块」按 `a`，确认差异和校验结果后写入
+
+### 🔗 订阅链接(重点功能)
+
+把生成好的完整客户端配置变成一条 **HTTPS 订阅链接**：客户端添加订阅(URL)即可一键导入，以后在服务器上重新生成同名的客户端配置，客户端更新订阅就能拿到新配置；手机客户端可以直接扫二维码。订阅服务器只用 Python 标准库实现，以 `mscript-sub` 系统服务运行。
+
+| 填写订阅设置 | 订阅链接和二维码 | 订阅管理 |
+| :---: | :---: | :---: |
+| ![新建订阅](screenshots/subscription-form.png) | ![订阅链接](screenshots/subscription-result.png) | ![订阅管理](screenshots/subscription-manage.png) |
+
+**入口**：部署节点成功后会询问是否生成客户端配置并创建订阅链接；也可以随时在首页按 `b`、点「⇪ 订阅链接」，或在「配置模块 → 订阅链接」、客户端配置预览页(按 `b`)中创建。
+
+**创建步骤**
+
+1. **选择证书**(第一次创建时设置，之后可以在订阅管理页按 `s` 修改)
+   - **域名证书**：Let's Encrypt 正式证书，需要一个已解析到服务器 IP 的域名；已经为节点申请过同一域名的证书时直接复用
+   - **IP 证书**：Let's Encrypt 为公网 IP 签发的短期证书(有效期约 6 天)，acme.sh 每 3 天自动续期；需要 acme.sh 支持 `--cert-profile`(MScript 会先执行 `acme.sh --upgrade`)
+   - **自签证书**：不需要域名，但**客户端下载订阅时必须关闭证书校验**(如客户端支持)，关闭后存在被中间人窃取或篡改订阅的风险；选择时会再次确认
+   - 域名证书和 IP 证书都需要临时使用 80 端口完成 HTTP-01 验证(会临时停止 mihomo，完成后自动重启)
+2. **设置订阅**：名称、使用哪个客户端配置文件、访问路径(Token，留空自动生成随机路径)、建议的更新间隔
+3. **age 加密(可选)**：订阅内容用 [age](https://age-encryption.org) 加密(ASCII armor 格式，X25519 密钥)，可以由 MScript 生成密钥对，也可以填写你自己的公钥。
+   - mihomo 内核 v1.19.27 起支持解密：主配置使用环境变量 `CLASH_AGE_SECRET_KEY` 或启动参数 `-age-secret-key`，`proxy-provider` 使用 `age-secret-key` 字段
+   - **请先确认你使用的客户端支持 age 加密的订阅**，不支持的客户端会导入失败；启用时会再次提醒
+4. **完成**：显示订阅链接、二维码、防火墙放行命令；启用 age 加密时显示私钥(请妥善保存，填写到客户端)
+
+**订阅管理**：查看所有订阅链接和订阅服务器状态(运行状态、地址、证书类型和到期时间)；`a` 新建、`e` 修改(更换客户端配置文件、访问路径、更新间隔、加密方式)、`d` 删除(链接立即失效)、`v` 二维码、`c` 复制链接、`k` 查看 age 私钥、`s` 服务器设置、`g` 生成客户端配置、`t` / `x` 重启 / 停止订阅服务器。修改订阅后立即生效，不需要重启服务；证书续期后也会自动加载新证书。
+
+> 订阅链接中的访问路径相当于密码，知道链接的人都能下载包含全部节点密钥的配置，请勿泄露；怀疑泄露时在订阅管理中修改访问路径即可让旧链接失效。
 
 ### 多协议共存
 
@@ -408,7 +437,9 @@ Docker 部署使用 `metacubex/mihomo:latest` 镜像，以 host 网络模式运�
 - **私钥文件**：`/root/.config/mihomo/certs/<域名>.key`
 - **节点记录**：`/root/.config/mihomo/mscript/state.yaml`(每个节点的部署参数和客户端配置)
 - **配置备份**：`/root/.config/mihomo/mscript/backups/`
-- **导出的客户端配置**：`/root/.config/mihomo/mscript/exports/`
+- **导出的客户端配置**：`/root/.config/mihomo/mscript/exports/`(订阅链接提供的就是这里的文件)
+- **订阅配置**：`/root/.config/mihomo/mscript/subscription.yaml`(访问路径、age 密钥，权限 600)
+- **订阅服务器**：`/etc/systemd/system/mscript-sub.service`(`systemctl status mscript-sub`、`journalctl -u mscript-sub -f`)
 - **规则集合和代理集合的缓存**：`/root/.config/mihomo/rules/`、`/root/.config/mihomo/proxy_providers/`(Mihomo 下载)
 - **Mihomo 程序**(Systemd 部署)：`/usr/local/bin/mihomo`
 - **服务文件**(Systemd 部署)：`/etc/systemd/system/mihomo.service`
@@ -602,11 +633,21 @@ cd ~ && rm -rf MScript-main main.zip
 3. **防火墙** - 只开放必要端口
 4. **监控日志** - 定期检查异常访问
 5. **备份配置** - 定期备份 `/root/.config/mihomo` 目录(其中的 `mscript/state.yaml` 含有密码和密钥)
+6. **订阅链接** - 优先使用域名证书或 IP 证书；订阅链接不要公开分享，泄露后在订阅管理中修改访问路径
 
 ## 📝 更新日志
 
-### 未发布
+### v3.1.0 (2026-12-19)
 
+- 新增订阅链接：把客户端配置发布为 HTTPS 订阅链接和二维码(订阅服务器只用 Python 标准库实现，以 `mscript-sub` 服务运行)
+  - 证书可选域名证书、IP 证书(Let's Encrypt 短期证书，自动续期)或自签证书(会明确提示关闭证书校验的风险)
+  - 访问路径可自定义或随机生成；可选 age 加密(ASCII armor，X25519，用标准库实现，已通过官方测试向量)
+  - 订阅管理：随时修改订阅对应的客户端配置文件、访问路径、更新间隔和加密方式，修改后立即生效；证书续期后自动加载
+  - 部署节点成功后提醒生成客户端配置并创建订阅链接；首页按 `b`、配置模块、命令面板、客户端配置预览页都可以进入
+- 客户端配置可以指定文件名，重新生成同名文件后使用它的订阅链接自动更新
+- 开关改为加长的滑块，开启显示绿色「✓ 开启」、关闭显示「✗ 关闭」；多选列表用 ✓ / ✗ 标出是否选中
+- 自签证书带 subjectAltName(域名或 IP)
+- 卸载时同时删除订阅服务器
 - 全新界面：MScript 配色主题(`Ctrl+T` 可切换并保存)、渐变 Logo、带时钟的标题栏
 - 首页实时状态卡片：服务运行时长和内存、系统负载和内存、实时流量速率与趋势图(外部控制器)、节点数量
 - 首页节点预览，`c` / `y` / `v` 直接复制分享链接、复制 YAML、显示二维码；没有节点时显示推荐协议卡片，一键进入部署
@@ -710,6 +751,8 @@ cd ~ && rm -rf MScript-main main.zip
 
 v2.1.0 新增的协议和功能已使用 Mihomo v1.19.35 进行端到端测试(服务端配置加载、客户端连通)；Docker 部署和 acme.sh 正式证书流程尚未在真实服务器上完整测试，欢迎反馈问题。
 
+v3.1.0 的订阅服务器已在本机用真实的 HTTPS 连接测试(下载、404、修改后自动生效、age 加密内容可解密)，age 加密通过 age 官方测试向量验证；IP 证书和域名证书的实际申请、各客户端对 age 加密订阅的支持尚未实测，欢迎反馈问题。
+
 v3.0.0 的安装脚本和终端界面已在 Ubuntu 22.04.5 LTS 上实际运行验证，生成的节点配置与 v2.1.0 逐字一致；配置模块生成的配置尚未用真实的 Mihomo 实测，部署到真实服务器(systemd / Docker、acme.sh)的完整流程尚未实测，欢迎反馈问题。
 
 ## 📄 下一步计划
@@ -718,7 +761,8 @@ v3.0.0 的安装脚本和终端界面已在 Ubuntu 22.04.5 LTS 上实际运行�
 2. ~~改用终端图形界面(TUI)~~ (v3.0.0 已完成)
 3. ~~服务端分流：出站代理、代理组、规则集合(Geo / SukkaW 预设、自定义、手写)与规则编辑，选择分流到哪个代理组即可自动生成规则~~ (v3.0.0 已完成)
 4. ~~DNS、常规设置等其它模块的配置；生成完整的客户端配置~~ (v3.0.0 已完成)
-5. 客户端 Profile：在 MScript 中管理客户端自己的配置文件
+5. ~~订阅链接：HTTPS 订阅、二维码、age 加密~~ (v3.1.0 已完成)
+6. 客户端 Profile：在 MScript 中管理客户端自己的配置文件
 
 ## 📧 联系方式
 

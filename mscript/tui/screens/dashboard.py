@@ -167,6 +167,7 @@ class DashboardScreen(Screen):
         Binding('o', 'overview', '分流总览'),
         Binding('s', 'service', '服务管理'),
         Binding('l', 'logs', '日志'),
+        Binding('b', 'subscription', '订阅链接'),
         Binding('c', 'copy_uri', '复制链接'),
         Binding('y', 'copy_yaml', '复制 YAML', show=False),
         Binding('v', 'show_qr', '二维码'),
@@ -222,6 +223,7 @@ class DashboardScreen(Screen):
             yield Button("◉ 分流总览", id='act-overview')
             yield Button("▶ 服务管理", id='act-service')
             yield Button("≡ 实时日志", id='act-logs')
+            yield Button("⇪ 订阅链接", id='act-subscription')
         yield Footer()
 
     def on_mount(self):
@@ -406,6 +408,9 @@ class DashboardScreen(Screen):
 
     def action_logs(self):
         self.app.open_screen('logs')
+
+    def action_subscription(self):
+        self.app.open_module('subscription')
 
     def action_delete(self):
         name = self.selected_name()

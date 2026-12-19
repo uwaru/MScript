@@ -1,4 +1,4 @@
-"""通用组件: 由字段定义生成的表单、终端二维码、键值表格"""
+"""通用组件: 由字段定义生成的表单、开关和多选列表(✓ / ✗)、终端二维码、键值表格"""
 
 from __future__ import annotations
 
@@ -6,9 +6,13 @@ import segno
 from rich import box
 from rich.table import Table
 from rich.text import Text
+from rich.segment import Segment
+from rich.style import Style
 from textual import on
 from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.strip import Strip
 from textual.widgets import Checkbox, Input, Label, Select, SelectionList, Static
+from textual.widgets.option_list import OptionDoesNotExist
 from textual.widgets.selection_list import Selection
 
 from ..core import forms
@@ -28,6 +32,62 @@ def qr_text(data, border=2):
         text.append(''.join(HALF_BLOCKS[pair] for pair in zip(top, bottom)), style='black on white')
         text.append('\n')
     return text
+
+
+ON_TEXT = " ✓ 开启 "
+OFF_TEXT = " ✗ 关闭 "
+CHECK_ON = " ✓ "
+CHECK_OFF = " ✗ "
+
+
+class Toggle(Checkbox):
+    """开关: 加长的滑块, 开启显示 ✓ 开启(绿色), 关闭显示 ✗ 关闭
+
+    Args:
+        on_text / off_text: 滑块中的文字
+    """
+
+    def __init__(self, label='', value=False, on_text=ON_TEXT, off_text=OFF_TEXT, **kwargs):
+        self.on_text = on_text
+        self.off_text = off_text
+        super().__init__(label, value, **kwargs)
+
+    @property
+    def _button(self):
+        self.BUTTON_INNER = self.on_text if self.value else self.off_text
+        return super()._button
+
+
+class MultiSelect(SelectionList):
+    """多选列表: 每项前面的选择框显示 ✓(已选, 绿色)或 ✗(未选)"""
+
+    def _get_left_gutter_width(self):
+        return len(Toggle.BUTTON_LEFT + CHECK_ON + Toggle.BUTTON_RIGHT + " ")
+
+    def render_line(self, y):
+        line = super(SelectionList, self).render_line(y)
+        _, scroll_y = self.scroll_offset
+        index = scroll_y + y
+        try:
+            selection = self.get_option_at_index(index)
+        except OptionDoesNotExist:
+            return line
+        selected = selection.value in self._selected
+        component = "selection-list--button" + ("-selected" if selected else "")
+        if self.highlighted == index:
+            component += "-highlighted"
+        underlying = next(iter(line)).style or self.rich_style
+        button_style = self.get_component_rich_style(component)
+        side_style = Style.from_color(button_style.bgcolor, underlying.bgcolor)
+        side_style += Style(meta={"option": index})
+        button_style += Style(meta={"option": index})
+        return Strip([
+            Segment(Toggle.BUTTON_LEFT, style=side_style),
+            Segment(CHECK_ON if selected else CHECK_OFF, style=button_style),
+            Segment(Toggle.BUTTON_RIGHT, style=side_style),
+            Segment(" ", style=underlying),
+            *line,
+        ])
 
 
 def key_value_table(rows):
@@ -97,7 +157,7 @@ class FormView(VerticalScroll):
         widget_id = f"field-{f.key}"
         value = self.values.get(f.key)
         if f.kind == 'bool':
-            return Checkbox('', value=bool(value), compact=True, id=widget_id)
+            return Toggle('', value=bool(value), compact=True, id=widget_id)
         if f.kind == 'select':
             options = f.options(self.values)
             self.select_options[f.key] = [v for v, _ in options]
@@ -116,7 +176,7 @@ class FormView(VerticalScroll):
             labels = dict(options)
             chosen = [v for v in value or [] if v in labels]
             ordered = [(v, labels[v]) for v in chosen] + [(v, label) for v, label in options if v not in chosen]
-            return SelectionList(*[Selection(label, v, v in chosen) for v, label in ordered], compact=True,
+            return MultiSelect(*[Selection(label, v, v in chosen) for v, label in ordered], compact=True,
                                  id=widget_id)
         return Input(value or '', placeholder=f.placeholder, compact=True, id=widget_id)
 

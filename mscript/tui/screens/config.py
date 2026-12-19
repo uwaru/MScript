@@ -33,19 +33,20 @@ MODULES = (
     ('tun', "TUN", "虚拟网卡接管流量"),
     ('sniffer', "嗅探", "从流量中识别域名"),
     ('raw', "其它模块", "用 YAML 编辑任意顶层配置(hosts、tunnels 等)"),
+    ('subscription', "订阅链接", "把客户端配置变成 HTTPS 订阅链接和二维码, 可选 age 加密"),
     ('export', "客户端配置", "用已部署的节点生成完整的客户端配置并导出"),
     ('backups', "备份与撤销", "查看历史备份, 恢复到修改之前"),
 )
 MODULE_ICONS = {
     'wizard': "✦", 'overview': "◉", 'rules': "≣", 'rule-providers': "▤", 'sub-rules': "↳", 'proxies': "⇄",
     'proxy-groups': "◎", 'proxy-providers': "☰", 'general': "◆", 'dns': "◍", 'tun': "◫", 'sniffer': "◌",
-    'raw': "{}", 'export': "⇩", 'backups': "↺",
+    'raw': "{}", 'export': "⇩", 'backups': "↺", 'subscription': "⇪",
 }
 MODULE_SECTIONS = (
     ("分流", ('wizard', 'overview', 'rules', 'rule-providers', 'sub-rules'), "#F472B6"),
     ("出站", ('proxies', 'proxy-groups', 'proxy-providers'), "#38BDF8"),
     ("基础设置", ('general', 'dns', 'tun', 'sniffer', 'raw'), "#A78BFA"),
-    ("工具", ('export', 'backups'), "#34D399"),
+    ("工具", ('subscription', 'export', 'backups'), "#34D399"),
 )
 COUNTED = {'proxies', 'proxy-providers', 'proxy-groups', 'rule-providers', 'sub-rules'}
 MODULE_NAMES = {key: (name, description) for key, name, description in MODULES}
@@ -59,6 +60,7 @@ def module_screen(app, key):
     from .overview import OverviewScreen
     from .rules import RulesScreen
     from .settings import RawSectionsScreen, SettingsScreen
+    from .subscription import SubscriptionScreen
     from .wizard import RouteWizardScreen
     ctx = app.ctx
     screens = {
@@ -76,6 +78,7 @@ def module_screen(app, key):
         'sniffer': lambda: SettingsScreen(ctx, 'sniffer'),
         'raw': lambda: RawSectionsScreen(ctx),
         'export': lambda: ClientExportScreen(ctx),
+        'subscription': lambda: SubscriptionScreen(ctx),
         'backups': lambda: BackupsScreen(ctx),
     }
     try:

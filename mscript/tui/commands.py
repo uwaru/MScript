@@ -27,6 +27,9 @@ class MScriptCommands(Provider):
             ("应用配置修改", "预览草稿的差异, 校验后写入并重新加载", partial(app.open_screen, 'apply'), True),
             ("服务管理", "运行状态、重启、卸载", partial(app.open_screen, 'service'), True),
             ("实时日志", "查看 mihomo 的实时日志", partial(app.open_screen, 'logs'), True),
+            ("订阅链接", "管理订阅链接: 新建、二维码、age 加密、服务器设置", partial(app.open_module, 'subscription'),
+             True),
+            ("新建订阅链接", "用客户端配置生成 HTTPS 订阅链接", app.new_subscription, False),
         ]
         from .screens.config import MODULES
         for key, name, description in MODULES:

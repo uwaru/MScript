@@ -102,6 +102,10 @@ class MScriptApp(App):
         from .screens.deploy import DeployFormScreen
         self.push_screen(DeployFormScreen(self.ctx, protocols.get(key), values=values))
 
+    def new_subscription(self):
+        from .screens.subscription import open_new_subscription
+        open_new_subscription(self)
+
     def open_node(self, name):
         from .screens.node import NodeDetailScreen
         self.push_screen(NodeDetailScreen(self.ctx, name))

@@ -35,7 +35,9 @@ def plan(paths, runner=DEFAULT_RUNNER):
         items += ["Mihomo Docker 容器", "Docker Compose 配置文件", "Mihomo Docker 镜像(可选)"]
     if has_systemd:
         items += ["Mihomo 程序文件", "systemd 服务文件"]
-    items += ["Mihomo 配置文件", "SSL 证书文件", "acme.sh 中的证书配置(可选)"]
+    if paths.sub_service_file.exists():
+        items += ["订阅服务器(mscript-sub 服务)"]
+    items += ["Mihomo 配置文件(含订阅配置和导出的客户端配置)", "SSL 证书文件", "acme.sh 中的证书配置(可选)"]
 
     acme_domains = certs.list_acme_domains(paths, runner)
     own = set(certs.mscript_cert_domains(paths))
@@ -55,6 +57,10 @@ def execute(uninstall_plan, paths, runner=DEFAULT_RUNNER, reporter=NULL_REPORTER
         _uninstall_docker(paths, runner, reporter, remove_image)
     if uninstall_plan.has_systemd:
         _uninstall_systemd(paths, runner, reporter)
+    if paths.sub_service_file.exists():
+        reporter.step("删除订阅服务器")
+        from .subscription import remove_service
+        remove_service(paths, runner, reporter)
 
     reporter.step("删除配置目录")
     if paths.config_dir.exists():

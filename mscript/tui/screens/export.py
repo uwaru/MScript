@@ -1,15 +1,16 @@
-"""客户端配置: 选择节点和模板 → 预览完整配置 → 保存到文件 / 复制"""
+"""客户端配置: 选择节点和模板 → 预览完整配置 → 保存到文件 / 复制 / 创建订阅链接"""
 
 from __future__ import annotations
 
 from rich.syntax import Syntax
 from rich.text import Text
+from textual import on
 from textual.binding import Binding
-from textual.containers import VerticalScroll
+from textual.containers import Horizontal, VerticalScroll
 from textual.screen import Screen
-from textual.widgets import Footer, Static
+from textual.widgets import Button, Footer, Static
 
-from ...core import client_config, validators, yamlio
+from ...core import client_config, subscription, validators, yamlio
 from ...core.errors import ConfigError
 from ...core.forms import Field, text
 from ...core.settings import random_secret
@@ -48,13 +49,16 @@ def export_fields(choices):
               placeholder="留空不启用"),
         Field('secret', "控制器密钥", default=random_secret(), section="本地端口",
               visible=lambda v: bool(text(v, 'controller'))),
+        Field('file_name', "文件名", default='client', section="保存", required=True,
+              check=lambda value, v, ctx: subscription.export_name_error(value),
+              help="保存为 exports/<文件名>.yaml; 同名文件会被覆盖, 使用这个文件的订阅链接会自动更新"),
     ]
 
 
 class ClientExportScreen(FormScreen):
     SAVE_LABEL = "生成配置"
 
-    def __init__(self, ctx):
+    def __init__(self, ctx, then_subscribe=False):
         try:
             choices, proxies = node_choices(ctx)
             error = None if choices else "没有带客户端配置的节点, 请先在首页部署节点"
@@ -66,6 +70,7 @@ class ClientExportScreen(FormScreen):
         self.ctx = ctx
         self.proxies = proxies
         self.unavailable = error
+        self.then_subscribe = then_subscribe
 
     def action_save(self):
         if self.unavailable:
@@ -81,7 +86,8 @@ class ClientExportScreen(FormScreen):
             allow_lan=bool(values['allow_lan']), controller=text(values, 'controller'),
             secret=text(values, 'secret'))
         config = client_config.build(client_config.collect_proxies(selected), options)
-        self.app.push_screen(ClientPreviewScreen(self.ctx, yamlio.dump_block(config)))
+        self.app.push_screen(ClientPreviewScreen(self.ctx, yamlio.dump_block(config), text(values, 'file_name'),
+                                                 then_subscribe=self.then_subscribe))
 
 
 class ClientPreviewScreen(Screen):
@@ -89,34 +95,65 @@ class ClientPreviewScreen(Screen):
     BINDINGS = [
         Binding('escape', 'app.pop_screen', '返回'),
         Binding('s', 'save', '保存到文件'),
+        Binding('b', 'subscribe', '创建订阅链接'),
         Binding('y', 'copy', '复制'),
     ]
 
-    def __init__(self, ctx, text):
+    def __init__(self, ctx, text, file_name='client', then_subscribe=False):
         super().__init__()
         self.ctx = ctx
         self.text = text
+        self.file_name = file_name
+        self.then_subscribe = then_subscribe
         self.saved = None
 
     def compose(self):
         yield header()
         yield Static("客户端配置预览", classes='screen-title')
-        yield Static("s 保存到服务器上的文件(下载后导入客户端) · y 复制到剪贴板", classes='hint')
+        yield Static("s 保存到服务器上的文件 · b 保存并创建订阅链接(客户端填写链接即可导入和更新) · y 复制到剪贴板",
+                     classes='hint')
         with VerticalScroll():
             yield Static(Syntax(self.text, 'yaml', theme='ansi_dark', background_color='default', word_wrap=True))
         yield Static('', id='saved', classes='panel')
+        with Horizontal(classes='buttons'):
+            yield Button("保存到文件 (s)", id='save')
+            yield Button("创建订阅链接 (b)", variant='primary', id='subscribe')
+            yield Button("复制 (y)", id='copy')
         yield Footer()
 
     def on_mount(self):
         self.query_one('#saved').display = False
 
+    @on(Button.Pressed)
+    def _pressed(self, event):
+        getattr(self, f"action_{event.button.id}")()
+
     def action_save(self):
-        self.saved = apply.export_file(self.ctx.paths, "client", self.text)
+        self.saved = apply.export_named(self.ctx.paths, self.file_name, self.text)
         label = self.query_one('#saved', Static)
-        label.update(Text.assemble(("✓ 已保存到 ", 'green'), str(self.saved),
-                                   "\n可以用 scp 下载, 或在客户端中以本地文件导入"))
+        text = Text.assemble(("✓ 已保存到 ", 'green'), str(self.saved))
+        try:
+            config = subscription.load(subscription.config_path(self.ctx.paths.config_dir))
+            using = subscription.subscriptions_using(config, self.saved.name)
+        except ConfigError:
+            using = []
+        if using:
+            text.append(f"\n订阅 {', '.join(using)} 使用这个文件, 客户端下次更新订阅时会拿到新的配置", style='#34D399')
+        else:
+            text.append("\n可以用 scp 下载后以本地文件导入; 也可以按 b 创建订阅链接, 客户端填写链接即可导入", style='#94A3B8')
+        label.update(text)
         label.display = True
         self.notify(f"已保存到 {self.saved}")
+        if self.then_subscribe and not using:
+            self.then_subscribe = False
+            self.action_subscribe()
+
+    def action_subscribe(self):
+        if self.saved is None:
+            self.then_subscribe = False
+            self.action_save()
+        from .subscription import open_new_subscription
+        open_new_subscription(self.app, self.saved.name)
 
     def action_copy(self):
         self.app.copy_to_clipboard(self.text)
