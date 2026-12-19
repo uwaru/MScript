@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 import copy
 from datetime import datetime
 from pathlib import Path
@@ -47,9 +49,9 @@ class StateStore:
         try:
             data = yamlio.to_plain(yamlio.loads(self.path.read_text(encoding='utf-8')))
         except ConfigError as e:
-            raise ConfigError(f"无法解析状态文件 {self.path}: {e}") from e
+            raise ConfigError(tr('无法解析状态文件 {path}: {e}').format(path=self.path, e=e)) from e
         if not isinstance(data, dict) or not isinstance(data.get('listeners') or {}, dict):
-            raise ConfigError(f"状态文件 {self.path} 格式不正确")
+            raise ConfigError(tr('状态文件 {path} 格式不正确').format(path=self.path))
         data.setdefault('version', STATE_VERSION)
         data['listeners'] = data.get('listeners') or {}
         self.data = data

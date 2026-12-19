@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 import base64
 import json
 
@@ -40,7 +42,7 @@ def share_link(opts, name, server):
 class Vmess(Protocol):
     key = 'vmess'
     name = 'VMess'
-    description = 'VMess 协议 - TLS/Reality/TLS 伪装/无 TLS, 可选 WS/gRPC 传输'
+    description = tr('VMess 协议 - TLS/Reality/TLS 伪装/无 TLS, 可选 WS/gRPC 传输')
     listener_name = 'vmess-in-1'
     listener_type = 'vmess'
     security_modes = ('tls', 'reality', 'camouflage', 'none')
@@ -124,16 +126,16 @@ class Vmess(Protocol):
         notes = [note for note in (security.self_signed_warning(sec) if not cdn else None, security.ech_note(sec),
                                    tp.cdn_note(transport)) if note]
         if sec['mode'] == 'tls' and sec['use_self_signed'] and not cdn:
-            notes.append("使用自签证书时, 导入分享链接后请在客户端中开启「跳过证书验证」")
-        return ClientArtifacts(f"VMess ({mode_name} 模式)", [proxy], [uri] if uri else [], notes=notes,
+            notes.append(tr('使用自签证书时, 导入分享链接后请在客户端中开启「跳过证书验证」'))
+        return ClientArtifacts(tr('VMess ({mode_name} 模式)').format(mode_name=mode_name), [proxy], [uri] if uri else [], notes=notes,
                                firewall=('tcp',))
 
     def summary(self, opts):
         result = security.summary(opts['security'])
         result.update({
-            "传输层": tp.transport_summary(opts['transport']),
-            "多路复用": tp.mux_summary(opts['mux']),
-            "端口": opts['port'],
+            tr('传输层'): tp.transport_summary(opts['transport']),
+            tr('多路复用'): tp.mux_summary(opts['mux']),
+            tr('端口'): opts['port'],
             "UUID": opts['uuid'],
         })
         return result

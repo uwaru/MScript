@@ -6,6 +6,8 @@ acme.sh 中的证书只移除调用方指定的域名; plan() 列出其中属于
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 import shutil
 from dataclasses import dataclass, field
 
@@ -32,12 +34,12 @@ def plan(paths, runner=DEFAULT_RUNNER):
 
     items = []
     if has_docker:
-        items += ["Mihomo Docker 容器", "Docker Compose 配置文件", "Mihomo Docker 镜像(可选)"]
+        items += [tr('Mihomo Docker 容器'), tr('Docker Compose 配置文件'), tr('Mihomo Docker 镜像(可选)')]
     if has_systemd:
-        items += ["Mihomo 程序文件", "systemd 服务文件"]
+        items += [tr('Mihomo 程序文件'), tr('systemd 服务文件')]
     if paths.sub_service_file.exists():
-        items += ["订阅服务器(mscript-sub 服务)"]
-    items += ["Mihomo 配置文件(含订阅配置和导出的客户端配置)", "SSL 证书文件", "acme.sh 中的证书配置(可选)"]
+        items += [tr('订阅服务器(mscript-sub 服务)')]
+    items += [tr('Mihomo 配置文件(含订阅配置和导出的客户端配置)'), tr('SSL 证书文件'), tr('acme.sh 中的证书配置(可选)')]
 
     acme_domains = certs.list_acme_domains(paths, runner)
     own = set(certs.mscript_cert_domains(paths))
@@ -58,39 +60,39 @@ def execute(uninstall_plan, paths, runner=DEFAULT_RUNNER, reporter=NULL_REPORTER
     if uninstall_plan.has_systemd:
         _uninstall_systemd(paths, runner, reporter)
     if paths.sub_service_file.exists():
-        reporter.step("删除订阅服务器")
+        reporter.step(tr('删除订阅服务器'))
         from .subscription import remove_service
         remove_service(paths, runner, reporter)
 
-    reporter.step("删除配置目录")
+    reporter.step(tr('删除配置目录'))
     if paths.config_dir.exists():
         try:
             shutil.rmtree(paths.config_dir)
-            reporter.success(f"配置目录已删除: {paths.config_dir}")
+            reporter.success(tr('配置目录已删除: {config_dir}').format(config_dir=paths.config_dir))
         except OSError as e:
-            reporter.warn(f"删除配置目录失败: {e}")
+            reporter.warn(tr('删除配置目录失败: {e}').format(e=e))
     else:
-        reporter.warn("配置目录不存在")
+        reporter.warn(tr('配置目录不存在'))
 
     for domain in remove_cert_domains:
         if certs.remove_acme_domain(domain, paths, runner):
-            reporter.success(f"已从 acme.sh 移除证书: {domain}")
+            reporter.success(tr('已从 acme.sh 移除证书: {domain}').format(domain=domain))
         else:
-            reporter.warn(f"从 acme.sh 移除 {domain} 失败")
+            reporter.warn(tr('从 acme.sh 移除 {domain} 失败').format(domain=domain))
 
 
 def _uninstall_docker(paths, runner, reporter, remove_image):
-    reporter.step("删除 Docker 容器")
+    reporter.step(tr('删除 Docker 容器'))
     compose = compose_command(runner)
     cmd = compose + ["down"] if compose else ["docker", "rm", "-f", "mihomo"]
     try:
         result = runner.run(cmd, cwd=str(paths.config_dir) if paths.config_dir.exists() else None, timeout=30)
         if result.ok:
-            reporter.success("容器已停止并删除")
+            reporter.success(tr('容器已停止并删除'))
         else:
-            reporter.warn(f"停止容器失败: {result.stderr.strip()}")
+            reporter.warn(tr('停止容器失败: {v0}').format(v0=result.stderr.strip()))
     except CommandError as e:
-        reporter.warn(f"停止容器失败: {e}")
+        reporter.warn(tr('停止容器失败: {e}').format(e=e))
 
     if not remove_image:
         return
@@ -98,32 +100,32 @@ def _uninstall_docker(paths, runner, reporter, remove_image):
         images = runner.run(["docker", "images", "-q", "metacubex/mihomo"], timeout=10).stdout.split()
         if images:
             runner.run(["docker", "rmi", "-f", *images], timeout=30)
-            reporter.success("Mihomo 镜像已删除")
+            reporter.success(tr('Mihomo 镜像已删除'))
         else:
-            reporter.warn("未找到 Mihomo 镜像")
+            reporter.warn(tr('未找到 Mihomo 镜像'))
     except CommandError as e:
-        reporter.warn(f"删除镜像失败: {e}")
+        reporter.warn(tr('删除镜像失败: {e}').format(e=e))
 
 
 def _uninstall_systemd(paths, runner, reporter):
-    reporter.step("停止并删除 systemd 服务")
+    reporter.step(tr('停止并删除 systemd 服务'))
     for cmd in (["systemctl", "stop", "mihomo"], ["systemctl", "disable", "mihomo"]):
         try:
             runner.run(cmd, timeout=60)
         except CommandError as e:
-            reporter.warn(f"{' '.join(cmd)} 失败: {e}")
+            reporter.warn(tr('{v0} 失败: {e}').format(v0=' '.join(cmd), e=e))
 
     if paths.service_file.exists():
         try:
             paths.service_file.unlink()
             runner.run(["systemctl", "daemon-reload"])
-            reporter.success("服务文件已删除")
+            reporter.success(tr('服务文件已删除'))
         except (OSError, CommandError) as e:
-            reporter.warn(f"删除服务文件失败: {e}")
+            reporter.warn(tr('删除服务文件失败: {e}').format(e=e))
 
     if paths.mihomo_bin.exists():
         try:
             paths.mihomo_bin.unlink()
-            reporter.success("Mihomo 程序已删除")
+            reporter.success(tr('Mihomo 程序已删除'))
         except OSError as e:
-            reporter.warn(f"删除程序失败: {e}")
+            reporter.warn(tr('删除程序失败: {e}').format(e=e))

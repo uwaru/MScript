@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 from pathlib import PurePosixPath
 
 from .ports import listener_transports
@@ -60,5 +62,5 @@ def listener_security(listener):
     if isinstance(obfs_opts, dict):
         return f"obfs · {obfs_opts.get('mode')}"
     if listener.get('obfs'):
-        return f"QUIC 混淆 · {listener.get('obfs')}"
+        return tr('QUIC 混淆 · {v0}').format(v0=listener.get('obfs'))
     return "—"

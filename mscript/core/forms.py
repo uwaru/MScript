@@ -11,27 +11,29 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 
 from . import gen, security, transport as tp, validators
 from .ports import find_port_conflict
 
-SECTION_BASIC = "基本设置"
-SECTION_SECURITY = "安全层"
-SECTION_TRANSPORT = "传输层"
-SECTION_MUX = "多路复用"
-SECTION_PROTOCOL = "协议参数"
+SECTION_BASIC = tr('基本设置')
+SECTION_SECURITY = tr('安全层')
+SECTION_TRANSPORT = tr('传输层')
+SECTION_MUX = tr('多路复用')
+SECTION_PROTOCOL = tr('协议参数')
 
 METHOD_CHOICES = (
-    ('systemd', '直接部署 (systemd 服务)'),
-    ('docker', 'Docker 部署 (容器化)'),
+    ('systemd', tr('直接部署 (systemd 服务)')),
+    ('docker', tr('Docker 部署 (容器化)')),
 )
 CERT_CHOICES = (
-    ('acme', 'acme.sh 申请正式证书 (需要域名解析到本机, 开放 80 端口)'),
-    ('self-signed', '自签证书 (客户端需要跳过证书验证)'),
+    ('acme', tr('acme.sh 申请正式证书 (需要域名解析到本机, 开放 80 端口)')),
+    ('self-signed', tr('自签证书 (客户端需要跳过证书验证)')),
 )
-RANDOM_PLACEHOLDER = "留空随机生成"
+RANDOM_PLACEHOLDER = tr('留空随机生成')
 
 
 @dataclass
@@ -146,27 +148,27 @@ def validate_field(f, values, ctx):
         try:
             value = parse_int(value)
         except (TypeError, ValueError):
-            return "请输入整数"
+            return tr('请输入整数')
     elif f.kind == 'select':
         if value not in [v for v, _ in f.options(values)]:
-            return "请选择一项"
+            return tr('请选择一项')
     elif f.kind == 'text':
         value = (value or '').strip()
         if f.required and not value:
-            return "不能为空"
+            return tr('不能为空')
         if not value:
             return None
     elif f.kind == 'list':
         value = parse_list(value, f.sep)
         if f.required and not value:
-            return "不能为空"
+            return tr('不能为空')
     elif f.kind == 'multi':
         options = [v for v, _ in f.options(values)]
         value = list(value or [])
         if any(v not in options for v in value):
-            return "包含无效的选项"
+            return tr('包含无效的选项')
         if f.required and not value:
-            return "至少选择一项"
+            return tr('至少选择一项')
     if f.check:
         return f.check(value, values, ctx)
     return None
@@ -202,7 +204,7 @@ def basic_fields(protocol):
     def name_check(value, values, ctx):
         for listener in ctx.listeners:
             if listener.get('name') == value and not protocol.matches(listener):
-                return f"名称已被 {listener.get('type')} 类型的节点使用"
+                return tr('名称已被 {v0} 类型的节点使用').format(v0=listener.get('type'))
         return None
 
     def port_check(value, values, ctx):
@@ -212,18 +214,17 @@ def basic_fields(protocol):
         transports = protocol.port_transports(values)
         conflict = find_port_conflict(value, transports, ctx.listeners, exclude_name=text(values, 'name'))
         if conflict:
-            return (f"端口 {value}/{'/'.join(transports)} 已被 {conflict.get('name')} "
-                    f"({conflict.get('type')}) 使用")
+            return (tr('端口 {value}/{v0} 已被 {v1} ({v2}) 使用').format(value=value, v0='/'.join(transports), v1=conflict.get('name'), v2=conflict.get('type')))
         return None
 
     return [
-        Field('method', '部署方式', 'select', default=lambda ctx: ctx.deployment or 'systemd',
+        Field('method', tr('部署方式'), 'select', default=lambda ctx: ctx.deployment or 'systemd',
               choices=METHOD_CHOICES, section=SECTION_BASIC,
-              help="systemd 与 Docker 二选一, 切换时会自动移除另一种部署"),
-        Field('name', '节点名称', default=protocol.listener_name, required=True, section=SECTION_BASIC,
-              help="config.yaml 中 listener 的名称; 与已部署的同协议节点同名时替换该节点", check=name_check),
-        Field('port', '端口', 'int', default=lambda ctx: ctx.random_port(), section=SECTION_BASIC,
-              help="默认是一个未被占用的随机端口", check=port_check),
+              help=tr('systemd 与 Docker 二选一, 切换时会自动移除另一种部署')),
+        Field('name', tr('节点名称'), default=protocol.listener_name, required=True, section=SECTION_BASIC,
+              help=tr('config.yaml 中 listener 的名称; 与已部署的同协议节点同名时替换该节点'), check=name_check),
+        Field('port', tr('端口'), 'int', default=lambda ctx: ctx.random_port(), section=SECTION_BASIC,
+              help=tr('默认是一个未被占用的随机端口'), check=port_check),
     ]
 
 
@@ -259,32 +260,32 @@ def security_fields(protocol):
 
     fields = []
     if len(modes) > 1:
-        fields.append(Field('security_mode', '安全模式', 'select', default=modes[0],
+        fields.append(Field('security_mode', tr('安全模式'), 'select', default=modes[0],
                             choices=[(m, security.SECURITY_LABELS[m]) for m in modes], section=SECTION_SECURITY))
     fields += [
-        Field('domain', '域名', required=True, section=SECTION_SECURITY, visible=mode_is('tls'),
-              placeholder="proxy.example.com", help="使用自签证书时可以填服务器 IP",
+        Field('domain', tr('域名'), required=True, section=SECTION_SECURITY, visible=mode_is('tls'),
+              placeholder="proxy.example.com", help=tr('使用自签证书时可以填服务器 IP'),
               check=lambda v, values, ctx: validators.domain_error(v)),
-        Field('cert_type', '证书', 'select', default='acme', choices=CERT_CHOICES, section=SECTION_SECURITY,
+        Field('cert_type', tr('证书'), 'select', default='acme', choices=CERT_CHOICES, section=SECTION_SECURITY,
               visible=mode_is('tls')),
-        Field('email', '邮箱', required=True, section=SECTION_SECURITY,
+        Field('email', tr('邮箱'), required=True, section=SECTION_SECURITY,
               visible=tls_with(lambda values: values.get('cert_type') == 'acme'),
-              help="用于注册 Let's Encrypt 账户和接收证书通知",
+              help=tr("用于注册 Let's Encrypt 账户和接收证书通知"),
               check=lambda v, values, ctx: validators.email_error(v)),
-        Field('ech', '启用 ECH', 'bool', default=False, section=SECTION_SECURITY, visible=mode_is('tls'),
-              help="加密 TLS 握手中的真实域名, 客户端需要支持 ECH"),
-        Field('ech_public_name', 'ECH 外层 SNI', default=security.DEFAULT_ECH_PUBLIC_NAME, required=True,
+        Field('ech', tr('启用 ECH'), 'bool', default=False, section=SECTION_SECURITY, visible=mode_is('tls'),
+              help=tr('加密 TLS 握手中的真实域名, 客户端需要支持 ECH')),
+        Field('ech_public_name', tr('ECH 外层 SNI'), default=security.DEFAULT_ECH_PUBLIC_NAME, required=True,
               section=SECTION_SECURITY, visible=tls_with(lambda values: values.get('ech')),
-              help="握手中明文可见的域名", check=lambda v, values, ctx: validators.domain_error(v)),
-        Field('reality_target', '伪装域名', default=security.DEFAULT_REALITY_TARGET, required=True,
-              section=SECTION_SECURITY, visible=mode_is('reality'), help="可带端口, 如 example.com:8443",
+              help=tr('握手中明文可见的域名'), check=lambda v, values, ctx: validators.domain_error(v)),
+        Field('reality_target', tr('伪装域名'), default=security.DEFAULT_REALITY_TARGET, required=True,
+              section=SECTION_SECURITY, visible=mode_is('reality'), help=tr('可带端口, 如 example.com:8443'),
               check=lambda v, values, ctx: target_error(v)),
-        Field('camouflage_kind', '伪装方式', 'select', default='shadow-tls',
+        Field('camouflage_kind', tr('伪装方式'), 'select', default='shadow-tls',
               choices=list(security.CAMOUFLAGE_LABELS.items()), section=SECTION_SECURITY,
               visible=mode_is('camouflage')),
-        Field('camouflage_target', '伪装网站', default=security.DEFAULT_CAMOUFLAGE_TARGET, required=True,
+        Field('camouflage_target', tr('伪装网站'), default=security.DEFAULT_CAMOUFLAGE_TARGET, required=True,
               section=SECTION_SECURITY, visible=mode_is('camouflage'),
-              help="支持 TLS 1.3 的 HTTPS 网站, 服务器需要能访问它", check=lambda v, values, ctx: target_error(v)),
+              help=tr('支持 TLS 1.3 的 HTTPS 网站, 服务器需要能访问它'), check=lambda v, values, ctx: target_error(v)),
     ]
     return fields
 
@@ -335,17 +336,17 @@ def transport_fields(protocol):
         return [(t, tp.TRANSPORT_LABELS[t]) for t in protocol.transport_choices(security_mode(protocol, values))]
 
     return [
-        Field('transport', '传输层', 'select', default='tcp', choices=choices, section=SECTION_TRANSPORT,
+        Field('transport', tr('传输层'), 'select', default='tcp', choices=choices, section=SECTION_TRANSPORT,
               visible=lambda values: len(choices(values)) > 1),
-        Field('path', '路径', placeholder=RANDOM_PLACEHOLDER, section=SECTION_TRANSPORT,
+        Field('path', tr('路径'), placeholder=RANDOM_PLACEHOLDER, section=SECTION_TRANSPORT,
               visible=lambda values: transport_kind(protocol, values) in ('ws', 'xhttp')),
-        Field('service_name', 'gRPC 服务名', placeholder=RANDOM_PLACEHOLDER, section=SECTION_TRANSPORT,
+        Field('service_name', tr('gRPC 服务名'), placeholder=RANDOM_PLACEHOLDER, section=SECTION_TRANSPORT,
               visible=lambda values: transport_kind(protocol, values) == 'grpc'),
-        Field('cdn', '通过 CDN 访问', 'bool', default=False, section=SECTION_TRANSPORT,
+        Field('cdn', tr('通过 CDN 访问'), 'bool', default=False, section=SECTION_TRANSPORT,
               visible=lambda values: cdn_available(protocol, values),
-              help="不开启时客户端直连服务器 IP; 开启后客户端连接 CDN 域名(之后可以在节点详情中修改)"),
-        Field('cdn_domain', 'CDN 域名', required=True, section=SECTION_TRANSPORT,
-              placeholder="已在 CDN 上开启代理并回源到本机的域名",
+              help=tr('不开启时客户端直连服务器 IP; 开启后客户端连接 CDN 域名(之后可以在节点详情中修改)')),
+        Field('cdn_domain', tr('CDN 域名'), required=True, section=SECTION_TRANSPORT,
+              placeholder=tr('已在 CDN 上开启代理并回源到本机的域名'),
               visible=lambda values: cdn_available(protocol, values) and bool(values.get('cdn')),
               check=lambda value, values, ctx: validators.domain_error(value)),
     ]
@@ -379,17 +380,17 @@ def mux_fields(protocol, available=None):
         return available(values) and values.get('mux') and protocol.supports_brutal and values.get('brutal')
 
     fields = [
-        Field('mux', '启用多路复用', 'bool', default=False, section=SECTION_MUX, visible=available,
-              help="sing-mux: 多个连接复用同一条 TCP 连接, 减少握手延迟"),
+        Field('mux', tr('启用多路复用'), 'bool', default=False, section=SECTION_MUX, visible=available,
+              help=tr('sing-mux: 多个连接复用同一条 TCP 连接, 减少握手延迟')),
     ]
     if protocol.supports_brutal:
         fields += [
-            Field('brutal', '启用 TCP Brutal', 'bool', default=False, section=SECTION_MUX,
+            Field('brutal', tr('启用 TCP Brutal'), 'bool', default=False, section=SECTION_MUX,
                   visible=lambda values: available(values) and bool(values.get('mux')),
-                  help="按设定带宽强行发送, 需要服务器安装 tcp-brutal 内核模块, 否则客户端无法连接"),
-            Field('brutal_up', '服务器上行带宽 (Mbps)', 'int', default=100, section=SECTION_MUX, visible=brutal_on,
+                  help=tr('按设定带宽强行发送, 需要服务器安装 tcp-brutal 内核模块, 否则客户端无法连接')),
+            Field('brutal_up', tr('服务器上行带宽 (Mbps)'), 'int', default=100, section=SECTION_MUX, visible=brutal_on,
                   check=min_one),
-            Field('brutal_down', '服务器下行带宽 (Mbps)', 'int', default=100, section=SECTION_MUX,
+            Field('brutal_down', tr('服务器下行带宽 (Mbps)'), 'int', default=100, section=SECTION_MUX,
                   visible=brutal_on, check=min_one),
         ]
     return fields
@@ -411,5 +412,5 @@ def secret_field(key, label, help=''):
 
 
 def bbr_profile_field(visible=None):
-    return Field('bbr_profile', 'BBR 激进程度', 'select', default='standard',
+    return Field('bbr_profile', tr('BBR 激进程度'), 'select', default='standard',
                  choices=list(tp.BBR_PROFILES.items()), visible=visible)

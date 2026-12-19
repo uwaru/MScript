@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 import copy
 import hmac
 import ipaddress
@@ -33,11 +35,11 @@ LAN_NETWORKS = tuple(ipaddress.ip_network(net) for net in (
 DEFAULT_INTERVAL = 24
 
 CERT_MODES = (
-    ('domain', "域名证书: Let's Encrypt 正式证书(需要指向本机 IP 的域名)"),
-    ('ip', "IP 证书: Let's Encrypt 短期证书(有效期约 6 天, 自动续期)"),
-    ('self-signed', "自签证书: 不需要域名, 但客户端必须关闭证书校验(有风险)"),
+    ('domain', tr("域名证书: Let's Encrypt 正式证书(需要指向本机 IP 的域名)")),
+    ('ip', tr("IP 证书: Let's Encrypt 短期证书(有效期约 6 天, 自动续期)")),
+    ('self-signed', tr('自签证书: 不需要域名, 但客户端必须关闭证书校验(有风险)')),
 )
-CERT_LABELS = {'domain': "域名证书", 'ip': "IP 证书", 'self-signed': "自签证书"}
+CERT_LABELS = {'domain': tr('域名证书'), 'ip': tr('IP 证书'), 'self-signed': tr('自签证书')}
 
 
 def config_path(config_dir):
@@ -179,9 +181,9 @@ def load(path):
     try:
         data = yamlio.to_plain(yamlio.loads(path.read_text(encoding='utf-8'))) or {}
     except ConfigError as e:
-        raise ConfigError(f"无法解析订阅配置 {path}: {e}") from e
+        raise ConfigError(tr('无法解析订阅配置 {path}: {e}').format(path=path, e=e)) from e
     if not isinstance(data, dict):
-        raise ConfigError(f"订阅配置 {path} 格式不正确")
+        raise ConfigError(tr('订阅配置 {path} 格式不正确').format(path=path))
     server = ServerConfig.from_dict(data['server']) if data.get('server') else None
     items = [Subscription.from_dict(item) for item in data.get('subscriptions') or [] if isinstance(item, dict)]
     return SubscriptionConfig(server, items)
@@ -215,44 +217,44 @@ def random_token():
 
 def token_error(token):
     if not TOKEN_PATTERN.match(token):
-        return "访问路径只能包含字母、数字、- 和 _, 长度 8-128"
+        return tr('访问路径只能包含字母、数字、- 和 _, 长度 8-128')
     return None
 
 
 def name_error(name, existing=(), current=None):
     if not name or not NAME_PATTERN.match(name):
-        return "名称不能为空, 不能包含 / \\ 和换行, 最长 64 个字符"
+        return tr('名称不能为空, 不能包含 / \\ 和换行, 最长 64 个字符')
     if name != current and name in existing:
-        return f"订阅 {name} 已存在"
+        return tr('订阅 {name} 已存在').format(name=name)
     return None
 
 
 def host_error(host, cert_mode):
     if not host:
-        return "不能为空"
+        return tr('不能为空')
     if cert_mode == 'domain':
         if is_ip(host):
-            return "域名证书需要填写域名; 只有 IP 时请选择 IP 证书或自签证书"
+            return tr('域名证书需要填写域名; 只有 IP 时请选择 IP 证书或自签证书')
         return validators.domain_error(host)
     if cert_mode == 'ip':
         if not is_ip(host):
-            return "IP 证书需要填写服务器的公网 IP"
+            return tr('IP 证书需要填写服务器的公网 IP')
         address = ipaddress.ip_address(host)
         if address.is_loopback or address.is_link_local or any(address in net for net in LAN_NETWORKS):
-            return "需要公网 IP(Let's Encrypt 无法为内网地址签发证书)"
+            return tr("需要公网 IP(Let's Encrypt 无法为内网地址签发证书)")
         return None
     return None if is_ip(host) else validators.domain_error(host)
 
 
 def file_error(name):
     if not name or '/' in name or '\\' in name or name.startswith('.'):
-        return "请选择 exports 目录下的客户端配置文件"
+        return tr('请选择 exports 目录下的客户端配置文件')
     return None
 
 
 def export_name_error(name):
     if not re.match(r'^[A-Za-z0-9_.\-\u4e00-\u9fff]{1,64}$', name):
-        return "文件名只能包含字母、数字、中文和 . _ -"
+        return tr('文件名只能包含字母、数字、中文和 . _ -')
     return None
 
 

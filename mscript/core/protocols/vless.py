@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 from .. import forms, gen, security, transport as tp
 from ..share import build_uri
 from .base import ClientArtifacts, Protocol, credential_error
@@ -17,7 +19,7 @@ def derive_flow(sec, transport):
 class Vless(Protocol):
     key = 'vless'
     name = 'Vless'
-    description = 'Vless 协议 - TLS/Reality/TLS 伪装, 可选 WS/gRPC/XHTTP 传输'
+    description = tr('Vless 协议 - TLS/Reality/TLS 伪装, 可选 WS/gRPC/XHTTP 传输')
     listener_name = 'vless-in-1'
     listener_type = 'vless'
     security_modes = ('tls', 'reality', 'camouflage')
@@ -72,7 +74,7 @@ class Vless(Protocol):
         if error:
             errors.append(error)
         if opts.get('flow') and opts.get('mux'):
-            errors.append("Vision 流控不能与多路复用同时使用")
+            errors.append(tr('Vision 流控不能与多路复用同时使用'))
         return errors
 
     def build_listener(self, opts):
@@ -133,15 +135,15 @@ class Vless(Protocol):
 
         notes = [note for note in (security.self_signed_warning(sec) if not cdn else None, security.ech_note(sec),
                                    tp.cdn_note(transport)) if note]
-        return ClientArtifacts(f"Vless ({mode_name} 模式)", [proxy], uris, notes=notes, firewall=('tcp',))
+        return ClientArtifacts(tr('Vless ({mode_name} 模式)').format(mode_name=mode_name), [proxy], uris, notes=notes, firewall=('tcp',))
 
     def summary(self, opts):
         result = security.summary(opts['security'])
         result.update({
-            "传输层": tp.transport_summary(opts['transport']),
-            "流控": opts['flow'] or "无",
-            "多路复用": tp.mux_summary(opts['mux']),
-            "端口": opts['port'],
+            tr('传输层'): tp.transport_summary(opts['transport']),
+            tr('流控'): opts['flow'] or tr('无'),
+            tr('多路复用'): tp.mux_summary(opts['mux']),
+            tr('端口'): opts['port'],
             "UUID": opts['uuid'],
         })
         return result

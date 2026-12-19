@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 from rich.text import Text
 from ruamel.yaml.comments import CommentedMap
 from textual import on, work
@@ -36,13 +38,13 @@ class CollectionScreen(Screen):
     DESCRIPTION = ''
     COLUMNS = ()
     BINDINGS = [
-        Binding('escape', 'app.pop_screen', '返回'),
-        Binding('a', 'add', '新增'),
-        Binding('e', 'edit', '编辑'),
-        Binding('y', 'edit_yaml', 'YAML 编辑'),
-        Binding('d', 'delete', '删除'),
-        Binding('[', 'move(-1)', '上移'),
-        Binding(']', 'move(1)', '下移'),
+        Binding('escape', 'app.pop_screen', tr('返回')),
+        Binding('a', 'add', tr('新增')),
+        Binding('e', 'edit', tr('编辑')),
+        Binding('y', 'edit_yaml', tr('YAML 编辑')),
+        Binding('d', 'delete', tr('删除')),
+        Binding('[', 'move(-1)', tr('上移')),
+        Binding(']', 'move(1)', tr('下移')),
     ]
 
     def __init__(self, ctx):
@@ -73,7 +75,7 @@ class CollectionScreen(Screen):
         raise NotImplementedError
 
     def hint_text(self, count):
-        return f"共 {count} 项 · Enter/e 编辑 · y 以 YAML 编辑 · [ ] 调整顺序"
+        return tr('共 {count} 项 · Enter/e 编辑 · y 以 YAML 编辑 · [ ] 调整顺序').format(count=count)
 
     def load(self, select=None):
         table = self.query_one('#items', DataTable)
@@ -98,7 +100,7 @@ class CollectionScreen(Screen):
     def require_selected(self):
         name = self.selected_name()
         if name is None:
-            self.notify("没有选中的条目", severity='warning')
+            self.notify(tr('没有选中的条目'), severity='warning')
         return name
 
     # ============================= 编辑 =============================
@@ -120,7 +122,7 @@ class CollectionScreen(Screen):
     def from_yaml(self, data):
         """编辑后的 YAML 数据 → (名称, 条目); 格式不对时抛 ValueError"""
         if not isinstance(data, dict) or len(data) != 1:
-            raise ValueError("需要是只有一个键的映射: 名称: 内容")
+            raise ValueError(tr('需要是只有一个键的映射: 名称: 内容'))
         name, item = next(iter(data.items()))
         return str(name), item
 
@@ -159,7 +161,7 @@ class CollectionScreen(Screen):
         def save(form_values):
             new_name, item = self.build(form_values, base)
             return self.save_item(new_name, item, name)
-        title = f"{self.TITLE} · {'新增' if name is None else name}"
+        title = f"{self.TITLE} · {tr('新增') if name is None else name}"
         self.app.push_screen(FormScreen(title, fields, values, save))
 
     def action_edit_yaml(self):
@@ -182,7 +184,7 @@ class CollectionScreen(Screen):
             except ValueError as e:
                 return str(e)
             return self.save_item(new_name, item, name)
-        title = f"{self.TITLE} · {'新增' if name is None else name} (YAML)"
+        title = f"{self.TITLE} · {tr('新增') if name is None else name} (YAML)"
         self.app.push_screen(YamlEditScreen(title, text, save))
 
     def action_delete(self):
@@ -190,16 +192,16 @@ class CollectionScreen(Screen):
         if name is None:
             return
         notes = self.session.references(self.KIND, name)
-        message = f"从草稿中删除 {name}?"
+        message = tr('从草稿中删除 {name}?').format(name=name)
         if notes:
-            message += "\n\n同时会做以下修改:\n" + "\n".join(f"  • {note}" for note in notes)
+            message += tr('\n\n同时会做以下修改:\n') + "\n".join(f"  • {note}" for note in notes)
 
         def confirmed(ok):
             if ok:
                 self.session.remove(self.KIND, name)
                 self.load()
-                self.notify(f"已删除 {name}")
-        self.app.push_screen(ConfirmDialog("删除", message, "删除", danger=True), confirmed)
+                self.notify(tr('已删除 {name}').format(name=name))
+        self.app.push_screen(ConfirmDialog(tr('删除'), message, tr('删除'), danger=True), confirmed)
 
     def action_move(self, delta):
         name = self.require_selected()
@@ -209,15 +211,15 @@ class CollectionScreen(Screen):
     # ============================= 公共的可选项 =============================
 
     def download_proxy_choices(self):
-        return [('', "不使用代理(直接下载)")] + [(name, name) for name in self.session.targets()]
+        return [('', tr('不使用代理(直接下载)'))] + [(name, name) for name in self.session.targets()]
 
 
 class ProxiesScreen(CollectionScreen):
     KIND = 'proxies'
-    TITLE = "出站代理 (proxies)"
-    DESCRIPTION = "服务器访问目标网站时可以使用的出站, 如 WARP、其它服务器; 按 i 从分享链接或订阅导入"
-    COLUMNS = ("名称", "类型", "地址")
-    BINDINGS = CollectionScreen.BINDINGS + [Binding('i', 'import', '导入')]
+    TITLE = tr('出站代理 (proxies)')
+    DESCRIPTION = tr('服务器访问目标网站时可以使用的出站, 如 WARP、其它服务器; 按 i 从分享链接或订阅导入')
+    COLUMNS = (tr('名称'), tr('类型'), tr('地址'))
+    BINDINGS = CollectionScreen.BINDINGS + [Binding('i', 'import', tr('导入'))]
 
     def row(self, name, item):
         return name, item.get('type', ''), outbounds.describe(item)
@@ -227,7 +229,7 @@ class ProxiesScreen(CollectionScreen):
 
     def from_yaml(self, data):
         if not isinstance(data, dict):
-            raise ValueError("代理需要是一个映射(键: 值)")
+            raise ValueError(tr('代理需要是一个映射(键: 值)'))
         return str(data.get('name') or ''), data
 
     def check_item(self, name, item, old_name):
@@ -240,7 +242,7 @@ class ProxiesScreen(CollectionScreen):
         def chosen(key):
             if key:
                 self.open_yaml(None, outbounds.TEMPLATES_BY_TYPE[key][1])
-        self.app.push_screen(ChoiceDialog("新增出站代理: 选择模板", choices), chosen)
+        self.app.push_screen(ChoiceDialog(tr('新增出站代理: 选择模板'), choices), chosen)
 
     def action_import(self):
         def chosen(result):
@@ -258,7 +260,7 @@ class ProxiesScreen(CollectionScreen):
         try:
             text = net.http_get_text(url, timeout=20, headers={'User-Agent': SUBSCRIPTION_UA})
         except DownloadError as e:
-            self.app.call_from_thread(self.notify, f"获取订阅失败: {e}", severity='error')
+            self.app.call_from_thread(self.notify, tr('获取订阅失败: {e}').format(e=e), severity='error')
             return
         self.app.call_from_thread(self.import_text, text)
 
@@ -275,31 +277,31 @@ class ProxiesScreen(CollectionScreen):
                 continue
             taken.add(name)
             added.append(proxy)
-        message = f"识别到 {len(added)} 个代理"
+        message = tr('识别到 {v0} 个代理').format(v0=len(added))
         if added:
             message += ":\n" + "\n".join(f"  • {p['name']} ({p['type']} {outbounds.describe(p)})" for p in added[:30])
             if len(added) > 30:
-                message += f"\n  … 共 {len(added)} 个"
+                message += tr('\n  … 共 {v0} 个').format(v0=len(added))
         if errors:
-            message += f"\n\n{len(errors)} 项无法导入:\n" + "\n".join(f"  • {e}" for e in errors[:10])
+            message += tr('\n\n{v0} 项无法导入:\n').format(v0=len(errors)) + "\n".join(f"  • {e}" for e in errors[:10])
 
         def confirmed(ok):
             if ok:
                 for proxy in added:
                     self.session.put(self.KIND, proxy['name'], proxy)
                 self.load()
-                self.notify(f"已导入 {len(added)} 个代理到草稿")
+                self.notify(tr('已导入 {v0} 个代理到草稿').format(v0=len(added)))
         if added:
-            self.app.push_screen(ConfirmDialog("导入出站代理", message, "导入"), confirmed)
+            self.app.push_screen(ConfirmDialog(tr('导入出站代理'), message, tr('导入')), confirmed)
         else:
-            self.app.push_screen(ConfirmDialog("导入出站代理", message, "确定"))
+            self.app.push_screen(ConfirmDialog(tr('导入出站代理'), message, tr('确定')))
 
 
 class ProxyProvidersScreen(CollectionScreen):
     KIND = 'proxy-providers'
-    TITLE = "代理集合 (proxy-providers)"
-    DESCRIPTION = "从订阅地址或文件自动加载一组代理, 在代理组中通过「代理集合」引用"
-    COLUMNS = ("名称", "来源", "地址 / 路径")
+    TITLE = tr('代理集合 (proxy-providers)')
+    DESCRIPTION = tr('从订阅地址或文件自动加载一组代理, 在代理组中通过「代理集合」引用')
+    COLUMNS = (tr('名称'), tr('来源'), tr('地址 / 路径'))
 
     def row(self, name, item):
         return name, item.get('type', ''), providers.describe(item)
@@ -318,17 +320,17 @@ class ProxyProvidersScreen(CollectionScreen):
         if error:
             errors.append(error)
         if not isinstance(item, dict) or item.get('type') not in ('http', 'file', 'inline'):
-            errors.append("type 需要是 http、file 或 inline")
+            errors.append(tr('type 需要是 http、file 或 inline'))
         elif item.get('type') == 'http' and not item.get('url'):
-            errors.append("http 类型需要 url")
+            errors.append(tr('http 类型需要 url'))
         return errors
 
 
 class GroupsScreen(CollectionScreen):
     KIND = 'proxy-groups'
-    TITLE = "代理组 (proxy-groups)"
-    DESCRIPTION = "把代理组合起来手动选择、自动测速或故障转移; 规则的出站可以是代理组"
-    COLUMNS = ("名称", "类型", "成员")
+    TITLE = tr('代理组 (proxy-groups)')
+    DESCRIPTION = tr('把代理组合起来手动选择、自动测速或故障转移; 规则的出站可以是代理组')
+    COLUMNS = (tr('名称'), tr('类型'), tr('成员'))
 
     def row(self, name, item):
         return name, item.get('type', ''), groups.describe(item)
@@ -349,7 +351,7 @@ class GroupsScreen(CollectionScreen):
 
     def from_yaml(self, data):
         if not isinstance(data, dict):
-            raise ValueError("代理组需要是一个映射(键: 值)")
+            raise ValueError(tr('代理组需要是一个映射(键: 值)'))
         return str(data.get('name') or ''), data
 
     def check_item(self, name, item, old_name):
@@ -358,25 +360,25 @@ class GroupsScreen(CollectionScreen):
         if error:
             errors.append(error)
         if item.get('type') not in [key for key, _ in groups.GROUP_TYPES] + ['relay']:
-            errors.append(f"不支持的类型 {item.get('type')}")
+            errors.append(tr('不支持的类型 {v0}').format(v0=item.get('type')))
         known = set(self.session.targets()) | set(rules.BUILTIN_TARGETS) | {name}
         for member in item.get('proxies') or []:
             if member not in known and member != old_name:
-                errors.append(f"成员 {member} 不存在")
+                errors.append(tr('成员 {member} 不存在').format(member=member))
             if member in (name, old_name):
-                errors.append("代理组不能包含自己")
+                errors.append(tr('代理组不能包含自己'))
         for provider in item.get('use') or []:
             if provider not in self.session.names('proxy-providers'):
-                errors.append(f"代理集合 {provider} 不存在")
+                errors.append(tr('代理集合 {provider} 不存在').format(provider=provider))
         return errors
 
 
 class RuleProvidersScreen(CollectionScreen):
     KIND = 'rule-providers'
-    TITLE = "规则集合 (rule-providers)"
-    DESCRIPTION = "按 p 从预设(Geo / SukkaW)添加, 按 a 自定义; 在规则中用 RULE-SET 引用, 也可以用分流向导一步完成"
-    COLUMNS = ("名称", "类型", "格式", "来源")
-    BINDINGS = CollectionScreen.BINDINGS + [Binding('p', 'add_preset', '添加预设')]
+    TITLE = tr('规则集合 (rule-providers)')
+    DESCRIPTION = tr('按 p 从预设(Geo / SukkaW)添加, 按 a 自定义; 在规则中用 RULE-SET 引用, 也可以用分流向导一步完成')
+    COLUMNS = (tr('名称'), tr('类型'), tr('格式'), tr('来源'))
+    BINDINGS = CollectionScreen.BINDINGS + [Binding('p', 'add_preset', tr('添加预设'))]
 
     def row(self, name, item):
         return name, item.get('behavior', ''), item.get('format', item.get('type', '')), rulesets.describe(item)
@@ -395,35 +397,35 @@ class RuleProvidersScreen(CollectionScreen):
         if error:
             errors.append(error)
         if not isinstance(item, dict) or item.get('behavior') not in ('domain', 'ipcidr', 'classical'):
-            errors.append("behavior 需要是 domain、ipcidr 或 classical")
+            errors.append(tr('behavior 需要是 domain、ipcidr 或 classical'))
         elif item.get('format') == 'mrs' and item.get('behavior') == 'classical':
-            errors.append("mrs 格式不支持 classical")
+            errors.append(tr('mrs 格式不支持 classical'))
         return errors
 
     def action_add_preset(self):
         existing = set(self.session.names(self.KIND))
         choices = [(p.name, p.title) for p in rulesets.PRESETS if p.name not in existing]
         if not choices:
-            self.notify("所有预设都已添加", severity='warning')
+            self.notify(tr('所有预设都已添加'), severity='warning')
             return
 
         def chosen(name):
             if name:
                 self.session.put(self.KIND, name, rulesets.preset(name).provider())
                 self.load(select=name)
-                self.notify(f"已添加 {name}; 在规则中用 RULE-SET,{name},出站 引用")
-        self.app.push_screen(ChoiceDialog("添加预设规则集合", choices), chosen)
+                self.notify(tr('已添加 {name}; 在规则中用 RULE-SET,{name},出站 引用').format(name=name))
+        self.app.push_screen(ChoiceDialog(tr('添加预设规则集合'), choices), chosen)
 
 
 class SubRulesScreen(CollectionScreen):
     KIND = 'sub-rules'
-    TITLE = "子规则 (sub-rules)"
-    DESCRIPTION = "一组独立的规则, 在主规则中用 SUB-RULE,(条件),子规则名 进入; Enter 编辑其中的规则"
-    COLUMNS = ("名称", "规则数", "引用")
+    TITLE = tr('子规则 (sub-rules)')
+    DESCRIPTION = tr('一组独立的规则, 在主规则中用 SUB-RULE,(条件),子规则名 进入; Enter 编辑其中的规则')
+    COLUMNS = (tr('名称'), tr('规则数'), tr('引用'))
 
     def row(self, name, item):
         used = sum(rules.references_sub_rule(line, name) for _, lines in self.session.rule_lists() for line in lines)
-        return name, len(item or []), f"{used} 条 SUB-RULE" if used else "未引用"
+        return name, len(item or []), tr('{used} 条 SUB-RULE').format(used=used) if used else tr('未引用')
 
     def action_add(self):
         from ..dialogs import InputDialog
@@ -433,7 +435,7 @@ class SubRulesScreen(CollectionScreen):
                 self.session.put(self.KIND, name, [])
                 self.load(select=name)
                 self.open_rules(name)
-        self.app.push_screen(InputDialog("新增子规则", "子规则名称:", check=lambda n: rulesets.name_error(
+        self.app.push_screen(InputDialog(tr('新增子规则'), tr('子规则名称:'), check=lambda n: rulesets.name_error(
             n, self.session.names(self.KIND))), named)
 
     def action_edit(self):
@@ -451,10 +453,10 @@ class SubRulesScreen(CollectionScreen):
         if error:
             errors.append(error)
         if not isinstance(item, list):
-            return errors + ["子规则的内容需要是规则列表"]
+            return errors + [tr('子规则的内容需要是规则列表')]
         ctx = self.session.rule_context()
         for index, line in enumerate(item, start=1):
             error = rules.line_error(line, ctx)
             if error:
-                errors.append(f"第 {index} 条 {line}: {error}")
+                errors.append(tr('第 {index} 条 {line}: {error}').format(index=index, line=line, error=error))
         return errors

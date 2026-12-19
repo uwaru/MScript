@@ -9,19 +9,21 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 from . import gen
 
 SECURITY_LABELS = {
-    'tls': 'TLS 模式 (需要域名和证书)',
-    'reality': 'Reality 模式 (无需证书,更隐蔽)',
-    'camouflage': 'TLS 伪装模式 (ShadowTLS v3 / JLS / Restls, 无需证书)',
-    'none': '无 TLS (仅协议自身加密, 适合放在 CDN/反代之后)',
+    'tls': tr('TLS 模式 (需要域名和证书)'),
+    'reality': tr('Reality 模式 (无需证书,更隐蔽)'),
+    'camouflage': tr('TLS 伪装模式 (ShadowTLS v3 / JLS / Restls, 无需证书)'),
+    'none': tr('无 TLS (仅协议自身加密, 适合放在 CDN/反代之后)'),
 }
 CAMOUFLAGE_NAMES = {'shadow-tls': 'ShadowTLS v3', 'jls': 'JLS', 'restls': 'Restls'}
 CAMOUFLAGE_LABELS = {
-    'shadow-tls': 'ShadowTLS v3 - 借用真实网站的 TLS 握手 (推荐)',
-    'jls': 'JLS - 未通过认证的连接透明转发给真实网站',
-    'restls': 'Restls - 伪装成真实网站的 TLS 1.3 流量',
+    'shadow-tls': tr('ShadowTLS v3 - 借用真实网站的 TLS 握手 (推荐)'),
+    'jls': tr('JLS - 未通过认证的连接透明转发给真实网站'),
+    'restls': tr('Restls - 伪装成真实网站的 TLS 1.3 流量'),
 }
 
 DEFAULT_REALITY_TARGET = "www.microsoft.com"
@@ -205,31 +207,31 @@ def summary(sec):
     """安全层摘要, 用于确认配置和查看详情"""
     mode = sec['mode']
     if mode == 'tls':
-        result = {"模式": "TLS", "域名": sec['domain'],
-                  "证书": '自签证书' if sec['use_self_signed'] else 'acme.sh 正式证书'}
+        result = {tr('模式'): "TLS", tr('域名'): sec['domain'],
+                  tr('证书'): tr('自签证书') if sec['use_self_signed'] else tr('acme.sh 正式证书')}
         if sec['email']:
-            result["邮箱"] = sec['email']
-        result["ECH"] = f"已启用 (外层 SNI {sec['ech']['public_name']})" if sec.get('ech') else "未启用"
+            result[tr('邮箱')] = sec['email']
+        result["ECH"] = tr('已启用 (外层 SNI {v0})').format(v0=sec['ech']['public_name']) if sec.get('ech') else tr('未启用')
         return result
     if mode == 'reality':
-        return {"模式": "Reality", "伪装目标": sec['dest'], "PrivateKey": sec['private_key'],
+        return {tr('模式'): "Reality", tr('伪装目标'): sec['dest'], "PrivateKey": sec['private_key'],
                 "PublicKey": sec['public_key'], "ShortID": sec['short_id']}
     if mode == 'camouflage':
         camo = sec['camouflage']
-        return {"模式": f"TLS 伪装 ({CAMOUFLAGE_NAMES[camo['type']]})", "伪装目标": camo['dest'],
-                "伪装密码": camo['password']}
-    return {"模式": "无 TLS"}
+        return {tr('模式'): tr('TLS 伪装 ({v0})').format(v0=CAMOUFLAGE_NAMES[camo['type']]), tr('伪装目标'): camo['dest'],
+                tr('伪装密码'): camo['password']}
+    return {tr('模式'): tr('无 TLS')}
 
 
 def ech_note(sec):
     """启用 ECH 时的提示(分享链接不包含 ECH)"""
     if sec and sec.get('ech'):
-        return "ECH 配置(ech-opts)只包含在 YAML/Compact 格式中, 分享链接不包含"
+        return tr('ECH 配置(ech-opts)只包含在 YAML/Compact 格式中, 分享链接不包含')
     return None
 
 
 def self_signed_warning(sec):
     """自签证书提醒"""
     if sec and sec['mode'] == 'tls' and sec['use_self_signed']:
-        return "使用自签证书需要客户端开启跳过证书验证 'skip-cert-verify: true', 或允许使用不安全的证书(AllowInsecure)"
+        return tr("使用自签证书需要客户端开启跳过证书验证 'skip-cert-verify: true', 或允许使用不安全的证书(AllowInsecure)")
     return None

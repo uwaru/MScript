@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 import ipaddress
 import os
 import platform
@@ -55,7 +57,7 @@ def detect_architecture(machine=None, cpuinfo=None):
     """
     machine = machine or platform.machine()
     if machine not in ARCH_MAP:
-        raise UnsupportedArchError(f"不支持的架构: {machine}")
+        raise UnsupportedArchError(tr('不支持的架构: {machine}').format(machine=machine))
     bin_arch, has_levels = ARCH_MAP[machine]
 
     level = "v1"
@@ -98,7 +100,7 @@ def random_free_port(used=(), rng=random):
     used = set(used)
     low, high = RANDOM_PORT_RANGE
     if len(used.intersection(range(low, high + 1))) > high - low:
-        raise ValueError("没有可用的随机端口")
+        raise ValueError(tr('没有可用的随机端口'))
     while True:
         port = rng.randint(low, high)
         if port not in used:

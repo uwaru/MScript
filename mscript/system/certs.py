@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 import ipaddress
 
 from ..core.errors import CommandError, MScriptError
@@ -29,7 +31,7 @@ def prepare_certificate(sec, paths, runner=DEFAULT_RUNNER, reporter=NULL_REPORTE
 
 def generate_self_signed(domain, paths, runner=DEFAULT_RUNNER, reporter=NULL_REPORTER, days=SELF_SIGNED_DAYS):
     """生成自签证书(RSA 2048); 证书带 subjectAltName(域名为 DNS, IP 地址为 IP)"""
-    reporter.step("生成自签证书")
+    reporter.step(tr('生成自签证书'))
     cert_file, key_file = paths.cert_paths(domain)
     cert_file.parent.mkdir(parents=True, exist_ok=True)
     san = f"IP:{domain}" if _is_ip(domain) else f"DNS:{domain}"
@@ -39,7 +41,7 @@ def generate_self_signed(domain, paths, runner=DEFAULT_RUNNER, reporter=NULL_REP
         "-subj", f"/C=US/ST=State/L=City/O=Organization/CN={domain}",
         "-addext", f"subjectAltName={san}",
     ], timeout=30, check=True)
-    reporter.success("自签证书生成成功")
+    reporter.success(tr('自签证书生成成功'))
     return cert_file, key_file
 
 
@@ -54,20 +56,20 @@ def _is_ip(value):
 def install_acme(email, paths, runner=DEFAULT_RUNNER, reporter=NULL_REPORTER, fetch=None):
     """安装 acme.sh(已安装时跳过); 返回是否执行了安装"""
     if paths.acme_sh.exists():
-        reporter.success("已检测到 acme.sh")
+        reporter.success(tr('已检测到 acme.sh'))
         return False
 
     fetch = fetch or net.http_get_text
-    reporter.step("安装 acme.sh")
+    reporter.step(tr('安装 acme.sh'))
     script = fetch(ACME_INSTALL_URL, timeout=60)
     result = runner.run(["sh", "-s", f"email={email}"], input=script, timeout=120)
     if not result.ok:
-        reporter.warn(f"acme.sh 安装返回代码 {result.returncode}")
+        reporter.warn(tr('acme.sh 安装返回代码 {returncode}').format(returncode=result.returncode))
         if not paths.acme_sh.exists():
-            raise CommandError("acme.sh 安装失败", result.args, result.returncode, result.output)
+            raise CommandError(tr('acme.sh 安装失败'), result.args, result.returncode, result.output)
     if not paths.acme_sh.exists():
-        raise MScriptError(f"acme.sh 安装后仍未找到 {paths.acme_sh}")
-    reporter.success("acme.sh 安装完成")
+        raise MScriptError(tr('acme.sh 安装后仍未找到 {acme_sh}').format(acme_sh=paths.acme_sh))
+    reporter.success(tr('acme.sh 安装完成'))
     return True
 
 
@@ -82,42 +84,42 @@ def issue_certificate(domain, email, paths, runner=DEFAULT_RUNNER, reporter=NULL
         CommandError: 申请或安装失败(output 中有 acme.sh 的输出)
     """
     acme = str(paths.acme_sh)
-    reporter.step("申请 SSL 证书")
+    reporter.step(tr('申请 SSL 证书'))
 
-    reporter.info("注册 Let's Encrypt ACME 账户...")
+    reporter.info(tr("注册 Let's Encrypt ACME 账户..."))
     try:
         runner.run([acme, "--server", "letsencrypt", "--register-account", "--accountemail", email, "--force"],
                    timeout=30)
     except CommandError as e:
-        reporter.warn(f"账户已存在或注册失败: {e}")
+        reporter.warn(tr('账户已存在或注册失败: {e}').format(e=e))
 
     # 停止可能占用 80 端口的 mihomo
     stop(runner, reporter)
 
-    reporter.info("切换到 Let's Encrypt ...")
+    reporter.info(tr("切换到 Let's Encrypt ..."))
     try:
         runner.run([acme, "--set-default-ca", "--server", "letsencrypt"], timeout=30)
     except CommandError as e:
-        reporter.warn(f"切换默认 CA 失败: {e}")
+        reporter.warn(tr('切换默认 CA 失败: {e}').format(e=e))
 
-    reporter.info("申请证书中(HTTP-01 验证)...")
+    reporter.info(tr('申请证书中(HTTP-01 验证)...'))
     result = runner.run([acme, "--issue", "--server", "letsencrypt", "--accountemail", email, "-d", domain,
                          "--standalone", "--keylength", "ec-256", "--force"], timeout=180, merge_stderr=True)
     if "Cert success" not in result.stdout:
-        raise CommandError("证书申请失败, 请检查: 1. 域名解析是否正确 2. 80 端口是否可访问 3. 防火墙设置",
+        raise CommandError(tr('证书申请失败, 请检查: 1. 域名解析是否正确 2. 80 端口是否可访问 3. 防火墙设置'),
                            result.args, result.returncode, result.output)
 
     cert_file, key_file = paths.cert_paths(domain)
     cert_file.parent.mkdir(parents=True, exist_ok=True)
-    reporter.info("安装证书...")
+    reporter.info(tr('安装证书...'))
     result = runner.run([acme, "--install-cert", "-d", domain, "--ecc", "--key-file", str(key_file),
                          "--fullchain-file", str(cert_file), "--reloadcmd", RELOAD_CMD],
                         timeout=30, merge_stderr=True)
     if not result.ok:
-        reporter.warn(f"证书安装返回代码 {result.returncode}")
+        reporter.warn(tr('证书安装返回代码 {returncode}').format(returncode=result.returncode))
         if not cert_file.exists():
-            raise CommandError("证书文件未生成", result.args, result.returncode, result.output)
-    reporter.success("证书获取并安装成功!")
+            raise CommandError(tr('证书文件未生成'), result.args, result.returncode, result.output)
+    reporter.success(tr('证书获取并安装成功!'))
     return cert_file, key_file
 
 
@@ -159,30 +161,29 @@ def issue_ip_certificate(ip, email, paths, runner=DEFAULT_RUNNER, reporter=NULL_
         CommandError
     """
     acme = str(paths.acme_sh)
-    reporter.step("申请 IP 证书")
-    reporter.info("更新 acme.sh(IP 证书需要较新的版本)...")
+    reporter.step(tr('申请 IP 证书'))
+    reporter.info(tr('更新 acme.sh(IP 证书需要较新的版本)...'))
     try:
         runner.run([acme, "--upgrade"], timeout=120)
     except CommandError as e:
-        reporter.warn(f"acme.sh 更新失败, 继续使用当前版本: {e}")
+        reporter.warn(tr('acme.sh 更新失败, 继续使用当前版本: {e}').format(e=e))
     try:
         runner.run([acme, "--server", "letsencrypt", "--register-account", "--accountemail", email, "--force"],
                    timeout=30)
     except CommandError as e:
-        reporter.warn(f"账户已存在或注册失败: {e}")
+        reporter.warn(tr('账户已存在或注册失败: {e}').format(e=e))
     stop(runner, reporter)
-    reporter.info("申请证书中(HTTP-01 验证, 需要 80 端口)...")
+    reporter.info(tr('申请证书中(HTTP-01 验证, 需要 80 端口)...'))
     result = runner.run([acme, "--issue", "--server", "letsencrypt", "--accountemail", email, "-d", ip,
                          "--standalone", "--keylength", "ec-256", "--cert-profile", "shortlived", "--days", "3",
                          "--force"], timeout=180, merge_stderr=True)
     if "Cert success" not in result.stdout:
-        raise CommandError("IP 证书申请失败, 请检查: 1. 填写的是本机公网 IP 2. 80 端口可以从外网访问 "
-                           "3. acme.sh 版本是否支持 --cert-profile", result.args, result.returncode, result.output)
+        raise CommandError(tr('IP 证书申请失败, 请检查: 1. 填写的是本机公网 IP 2. 80 端口可以从外网访问 3. acme.sh 版本是否支持 --cert-profile'), result.args, result.returncode, result.output)
     cert_file, key_file = paths.cert_paths(ip)
     cert_file.parent.mkdir(parents=True, exist_ok=True)
     result = runner.run([acme, "--install-cert", "-d", ip, "--ecc", "--key-file", str(key_file),
                          "--fullchain-file", str(cert_file)], timeout=30, merge_stderr=True)
     if not result.ok and not cert_file.exists():
-        raise CommandError("证书文件未生成", result.args, result.returncode, result.output)
-    reporter.success("IP 证书获取并安装成功, acme.sh 会自动续期")
+        raise CommandError(tr('证书文件未生成'), result.args, result.returncode, result.output)
+    reporter.success(tr('IP 证书获取并安装成功, acme.sh 会自动续期'))
     return cert_file, key_file

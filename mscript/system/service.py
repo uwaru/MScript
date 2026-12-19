@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 from ..core.errors import CommandError
 from .report import NULL_REPORTER
 from .runner import DEFAULT_RUNNER
@@ -21,7 +23,7 @@ def stop_running(runner=DEFAULT_RUNNER, reporter=NULL_REPORTER):
     try:
         status = runner.run(["systemctl", "is-active", "mihomo"], timeout=10)
         if status.stdout.strip() == "active":
-            reporter.info("临时停止 mihomo 服务...")
+            reporter.info(tr('临时停止 mihomo 服务...'))
             runner.run(["systemctl", "stop", "mihomo"], timeout=60)
     except CommandError:
         pass
@@ -29,7 +31,7 @@ def stop_running(runner=DEFAULT_RUNNER, reporter=NULL_REPORTER):
     try:
         running = runner.run(["docker", "ps", "-q", "--filter", "name=^mihomo$"], timeout=10)
         if running.stdout.strip():
-            reporter.info("临时停止 mihomo 容器...")
+            reporter.info(tr('临时停止 mihomo 容器...'))
             runner.run(["docker", "stop", "mihomo"], timeout=60)
     except CommandError:
         pass
@@ -94,5 +96,5 @@ def open_logs(method, runner=DEFAULT_RUNNER):
     """打开实时日志流(LineStream); 未部署时抛 CommandError"""
     cmd = log_command(method)
     if not cmd:
-        raise CommandError("未检测到 mihomo 部署, 无法查看日志")
+        raise CommandError(tr('未检测到 mihomo 部署, 无法查看日志'))
     return runner.open_stream(cmd)

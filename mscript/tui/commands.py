@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 from functools import partial
 
 from textual.command import DiscoveryHit, Hit, Provider
@@ -20,29 +22,29 @@ class MScriptCommands(Provider):
         """[(标题, 说明, 回调, 空搜索时是否显示)]"""
         app = self.app
         entries = [
-            ("首页", "返回首页: 服务状态和节点列表", app.go_home, True),
-            ("部署节点", "选择协议部署新节点", partial(app.open_screen, 'deploy'), True),
-            ("配置模块", "分流、出站代理、代理组、规则、DNS 等", partial(app.open_screen, 'modules'), True),
-            ("分流总览", "图形化查看流量的去向: 规则 → 出站 → 代理", partial(app.open_module, 'overview'), True),
-            ("应用配置修改", "预览草稿的差异, 校验后写入并重新加载", partial(app.open_screen, 'apply'), True),
-            ("服务管理", "运行状态、重启、卸载", partial(app.open_screen, 'service'), True),
-            ("实时日志", "查看 mihomo 的实时日志", partial(app.open_screen, 'logs'), True),
-            ("订阅链接", "管理订阅链接: 新建、二维码、age 加密、服务器设置", partial(app.open_module, 'subscription'),
+            (tr('首页'), tr('返回首页: 服务状态和节点列表'), app.go_home, True),
+            (tr('部署节点'), tr('选择协议部署新节点'), partial(app.open_screen, 'deploy'), True),
+            (tr('配置模块'), tr('分流、出站代理、代理组、规则、DNS 等'), partial(app.open_screen, 'modules'), True),
+            (tr('分流总览'), tr('图形化查看流量的去向: 规则 → 出站 → 代理'), partial(app.open_module, 'overview'), True),
+            (tr('应用配置修改'), tr('预览草稿的差异, 校验后写入并重新加载'), partial(app.open_screen, 'apply'), True),
+            (tr('服务管理'), tr('运行状态、重启、卸载'), partial(app.open_screen, 'service'), True),
+            (tr('实时日志'), tr('查看 mihomo 的实时日志'), partial(app.open_screen, 'logs'), True),
+            (tr('订阅链接'), tr('管理订阅链接: 新建、二维码、age 加密、服务器设置'), partial(app.open_module, 'subscription'),
              True),
-            ("新建订阅链接", "用客户端配置生成 HTTPS 订阅链接", app.new_subscription, False),
+            (tr('新建订阅链接'), tr('用客户端配置生成 HTTPS 订阅链接'), app.new_subscription, False),
         ]
         from .screens.config import MODULES
         for key, name, description in MODULES:
-            entries.append((f"配置 · {name}", description, partial(app.open_module, key), False))
+            entries.append((tr('配置 · {name}').format(name=name), description, partial(app.open_module, key), False))
         for protocol in protocols.PROTOCOLS:
-            entries.append((f"部署 · {protocol.name}", protocol.description,
+            entries.append((tr('部署 · {name}').format(name=protocol.name), protocol.description,
                             partial(app.deploy_protocol, protocol.key), False))
         try:
             nodes = app.ctx.listeners()
         except ConfigError:
             nodes = []
         for item in nodes:
-            entries.append((f"节点 · {item.name}", f"{item.label} · 端口 {item.listener.get('port')}",
+            entries.append((tr('节点 · {name}').format(name=item.name), tr('{label} · 端口 {v0}').format(label=item.label, v0=item.listener.get('port')),
                             partial(app.open_node, item.name), True))
         return entries
 

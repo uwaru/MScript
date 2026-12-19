@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 import json
 from dataclasses import dataclass
 from datetime import datetime
@@ -48,7 +50,7 @@ def check_text(text, paths, runner=DEFAULT_RUNNER, timeout=120):
     """
     method, target = check_method(paths, runner)
     if not method:
-        return CheckResult(None, "本机没有 mihomo 程序或 Docker, 跳过 mihomo -t 校验")
+        return CheckResult(None, tr('本机没有 mihomo 程序或 Docker, 跳过 mihomo -t 校验'))
     candidate = paths.config_dir / MSCRIPT_DIR / CANDIDATE_NAME
     yamlio.write_text_atomic(candidate, text, mode=0o600)
     if method == 'mihomo':
@@ -76,8 +78,7 @@ def commit(session):
         ConfigError: config.yaml 在编辑期间被其它操作修改过
     """
     if session.disk_changed():
-        raise ConfigError("config.yaml 在编辑期间被其它操作修改过(如部署或删除节点); "
-                          "请放弃当前修改, 重新打开后再编辑")
+        raise ConfigError(tr('config.yaml 在编辑期间被其它操作修改过(如部署或删除节点); 请放弃当前修改, 重新打开后再编辑'))
     text = session.candidate_text()
     backup = session.profile.save()
     session.mark_saved(text)
@@ -135,18 +136,18 @@ def reload_service(paths, runner=DEFAULT_RUNNER, data=None, request=None):
     """
     method = service.detect_deployment(paths)
     if not method:
-        return ReloadResult('none', True, "未部署 mihomo 服务, 配置会在服务启动时生效")
+        return ReloadResult('none', True, tr('未部署 mihomo 服务, 配置会在服务启动时生效'))
     note = ''
     endpoint = controller_endpoint(data) if method == 'systemd' else None
     if endpoint:
         try:
             hot_reload(endpoint, request)
-            return ReloadResult('hot', True, "已通过外部控制器热重载配置")
+            return ReloadResult('hot', True, tr('已通过外部控制器热重载配置'))
         except DownloadError as e:
-            note = f"热重载失败({e}), 改为重启服务; "
+            note = tr('热重载失败({e}), 改为重启服务; ').format(e=e)
     if service.restart(method, runner):
-        return ReloadResult('restart', True, note + "服务已重启")
-    return ReloadResult('restart', False, note + "服务重启失败, 请在服务管理中查看日志")
+        return ReloadResult('restart', True, note + tr('服务已重启'))
+    return ReloadResult('restart', False, note + tr('服务重启失败, 请在服务管理中查看日志'))
 
 
 # ============================= 备份 =============================
@@ -170,7 +171,7 @@ def backup_diff(session, backup, context=3):
     import difflib
     current = session.file_text.splitlines(keepends=True)
     target = backup.read_bytes().decode('utf-8').splitlines(keepends=True)
-    return ''.join(difflib.unified_diff(current, target, 'config.yaml (当前)', f"{backup.name}", n=context))
+    return ''.join(difflib.unified_diff(current, target, tr('config.yaml (当前)'), f"{backup.name}", n=context))
 
 
 # ============================= 导出 =============================

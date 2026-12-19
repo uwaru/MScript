@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 from rich.text import Text
 from textual import on, work
 from textual.binding import Binding
@@ -18,20 +20,13 @@ from ...system import subscription as sub_system
 from ..cards import StepList
 from ..dialogs import ConfirmDialog, QRDialog
 from ..reporter import LogReporter
-from ..visual import badge, badges
+from ..visual import badge, badges, label_width, pad
 from ..widgets import header, qr_text
 from .editors import FormScreen
 
-AGE_HELP = ("mihomo 内核 v1.19.27 起支持 age 加密(ASCII armor 格式): 主配置用环境变量 CLASH_AGE_SECRET_KEY "
-            "或启动参数 -age-secret-key, proxy-provider 用 age-secret-key 字段。图形客户端是否支持请先自行确认")
+AGE_HELP = (tr('mihomo 内核 v1.19.27 起支持 age 加密(ASCII armor 格式): 主配置用环境变量 CLASH_AGE_SECRET_KEY 或启动参数 -age-secret-key, proxy-provider 用 age-secret-key 字段。图形客户端是否支持请先自行确认'))
 SELF_SIGNED_RISK = (
-    "自签证书不是受信任的机构签发的, 选择它意味着:\n\n"
-    "  • 客户端下载订阅时必须关闭证书校验(如客户端支持, 例如「跳过证书验证」「允许不安全的证书」);\n"
-    "    很多客户端下载订阅时不能关闭校验, 会直接下载失败\n"
-    "  • 关闭校验后, 网络中的中间人可以伪装成订阅服务器, 窃取或篡改订阅内容\n"
-    "    (订阅里有全部节点的密码和密钥)\n"
-    "  • 只建议在没有域名、也无法申请 IP 证书时临时使用; 可以配合 age 加密降低泄露风险\n\n"
-    "确认已了解以上风险, 并会在客户端中明确关闭证书校验?")
+    tr('自签证书不是受信任的机构签发的, 选择它意味着:\n\n  • 客户端下载订阅时必须关闭证书校验(如客户端支持, 例如「跳过证书验证」「允许不安全的证书」);\n    很多客户端下载订阅时不能关闭校验, 会直接下载失败\n  • 关闭校验后, 网络中的中间人可以伪装成订阅服务器, 窃取或篡改订阅内容\n    (订阅里有全部节点的密码和密钥)\n  • 只建议在没有域名、也无法申请 IP 证书时临时使用; 可以配合 age 加密降低泄露风险\n\n确认已了解以上风险, 并会在客户端中明确关闭证书校验?'))
 
 
 def config_file(ctx):
@@ -57,7 +52,7 @@ def open_new_subscription(app, file_name=None):
     """新建订阅; 还没有客户端配置文件时先去生成"""
     ctx = app.ctx
     if not subscription.list_exports(ctx.paths.config_dir):
-        app.notify("还没有客户端配置文件, 先生成一个(保存后会继续创建订阅)")
+        app.notify(tr('还没有客户端配置文件, 先生成一个(保存后会继续创建订阅)'))
         from .export import ClientExportScreen
         app.push_screen(ClientExportScreen(ctx, then_subscribe=True))
         return
@@ -79,27 +74,27 @@ def server_fields(ctx, server):
         if error:
             return error
         if value == 80 and values.get('cert_mode') != 'self-signed':
-            return "80 端口用于申请证书(HTTP-01 验证), 请换一个端口"
+            return tr('80 端口用于申请证书(HTTP-01 验证), 请换一个端口')
         conflict = find_port_conflict(value, ('tcp',), [dict(l.listener) for l in listeners])
         if conflict:
-            return f"端口 {value}/TCP 已被节点 {conflict.get('name')} 使用"
+            return tr('端口 {value}/TCP 已被节点 {v0} 使用').format(value=value, v0=conflict.get('name'))
         if value in used:
-            return f"端口 {value} 已被本机其它程序占用"
+            return tr('端口 {value} 已被本机其它程序占用').format(value=value)
         return None
 
     acme = lambda v: v.get('cert_mode') != 'self-signed'
     default_port = current_port or (subscription.DEFAULT_PORT if subscription.DEFAULT_PORT not in used else 9443)
     return [
-        Field('cert_mode', "证书", 'select', default=server.cert_mode if server else 'domain', choices=CERT_MODES,
-              section="订阅服务器(HTTPS)"),
-        Field('host', "订阅地址(域名或 IP)", default=(server.host if server else guess_host(ctx)), required=True,
-              section="订阅服务器(HTTPS)",
+        Field('cert_mode', tr('证书'), 'select', default=server.cert_mode if server else 'domain', choices=CERT_MODES,
+              section=tr('订阅服务器(HTTPS)')),
+        Field('host', tr('订阅地址(域名或 IP)'), default=(server.host if server else guess_host(ctx)), required=True,
+              section=tr('订阅服务器(HTTPS)'),
               check=lambda value, v, c: subscription.host_error(value, v.get('cert_mode')),
-              help="域名证书填写已解析到本机的域名; IP 证书和自签证书填写服务器公网 IP"),
-        Field('email', "邮箱(申请证书用)", default=server.email if server else '', required=True,
-              section="订阅服务器(HTTPS)", visible=acme, check=lambda value, v, c: validators.email_error(value)),
-        Field('port', "端口", 'int', default=default_port, section="订阅服务器(HTTPS)", check=port_check,
-              help="订阅服务器监听的 TCP 端口; 申请证书时还需要临时使用 80 端口"),
+              help=tr('域名证书填写已解析到本机的域名; IP 证书和自签证书填写服务器公网 IP')),
+        Field('email', tr('邮箱(申请证书用)'), default=server.email if server else '', required=True,
+              section=tr('订阅服务器(HTTPS)'), visible=acme, check=lambda value, v, c: validators.email_error(value)),
+        Field('port', tr('端口'), 'int', default=default_port, section=tr('订阅服务器(HTTPS)'), check=port_check,
+              help=tr('订阅服务器监听的 TCP 端口; 申请证书时还需要临时使用 80 端口')),
     ]
 
 
@@ -111,29 +106,29 @@ def subscription_fields(config, item, config_dir, file=None):
 
     def token_check(value, values, form_ctx):
         if value in other_tokens:
-            return "这个访问路径已被其它订阅使用"
+            return tr('这个访问路径已被其它订阅使用')
         return subscription.token_error(value)
     encrypted = lambda v: bool(v.get('age'))
-    age_modes = [('generate', "生成新的密钥对(MScript 加密, 你在客户端填写私钥)"),
-                 ('own', "使用我自己的 age 公钥(age1...)")]
+    age_modes = [('generate', tr('生成新的密钥对(MScript 加密, 你在客户端填写私钥)')),
+                 ('own', tr('使用我自己的 age 公钥(age1...)'))]
     if item and item.age_recipient:
-        age_modes.insert(0, ('keep', f"保持现有密钥 ({item.age_recipient[:16]}…)"))
+        age_modes.insert(0, ('keep', tr('保持现有密钥 ({v0}…)').format(v0=item.age_recipient[:16])))
     return [
-        Field('name', "订阅名称", default=current or "我的订阅", required=True, section="订阅",
+        Field('name', tr('订阅名称'), default=current or tr('我的订阅'), required=True, section=tr('订阅'),
               check=lambda value, v, c: subscription.name_error(value, existing, current),
-              help="客户端中显示的配置名称"),
-        Field('file', "客户端配置文件", 'select', default=file or (item.file if item else None), choices=files,
-              section="订阅", help="exports 目录下的文件; 重新生成同名文件后订阅自动更新"),
-        Field('token', "访问路径(Token)", default=item.token if item else '', section="订阅",
-              placeholder="留空自动生成随机路径", check=token_check,
-              help="订阅链接为 https://地址:端口/<访问路径>, 知道链接的人都能下载订阅, 请勿泄露"),
-        Field('interval', "更新间隔(小时)", 'int', default=item.interval if item else subscription.DEFAULT_INTERVAL,
-              section="订阅", check=lambda value, v, c: validators.int_range_error(value, 1, 720)),
-        Field('age', "使用 age 加密订阅内容", 'bool', default=bool(item and item.age_recipient), section="加密",
+              help=tr('客户端中显示的配置名称')),
+        Field('file', tr('客户端配置文件'), 'select', default=file or (item.file if item else None), choices=files,
+              section=tr('订阅'), help=tr('exports 目录下的文件; 重新生成同名文件后订阅自动更新')),
+        Field('token', tr('访问路径(Token)'), default=item.token if item else '', section=tr('订阅'),
+              placeholder=tr('留空自动生成随机路径'), check=token_check,
+              help=tr('订阅链接为 https://地址:端口/<访问路径>, 知道链接的人都能下载订阅, 请勿泄露')),
+        Field('interval', tr('更新间隔(小时)'), 'int', default=item.interval if item else subscription.DEFAULT_INTERVAL,
+              section=tr('订阅'), check=lambda value, v, c: validators.int_range_error(value, 1, 720)),
+        Field('age', tr('使用 age 加密订阅内容'), 'bool', default=bool(item and item.age_recipient), section=tr('加密'),
               help=AGE_HELP),
-        Field('age_mode', "密钥", 'select', default='keep' if item and item.age_recipient else 'generate',
-              choices=age_modes, section="加密", visible=encrypted),
-        Field('age_recipient', "age 公钥", required=True, section="加密",
+        Field('age_mode', tr('密钥'), 'select', default='keep' if item and item.age_recipient else 'generate',
+              choices=age_modes, section=tr('加密'), visible=encrypted),
+        Field('age_recipient', tr('age 公钥'), required=True, section=tr('加密'),
               visible=lambda v: encrypted(v) and v.get('age_mode') == 'own',
               check=lambda value, v, c: agecrypt.recipient_error(value)),
     ]
@@ -142,7 +137,7 @@ def subscription_fields(config, item, config_dir, file=None):
 class SubscriptionFormScreen(FormScreen):
     """新建 / 修改订阅; server_only=True 时只修改订阅服务器设置"""
 
-    SAVE_LABEL = "下一步"
+    SAVE_LABEL = tr('下一步')
 
     def __init__(self, ctx, name=None, file=None, server_only=False):
         config = load_config(ctx)
@@ -152,16 +147,15 @@ class SubscriptionFormScreen(FormScreen):
         if not server_only:
             fields += subscription_fields(config, item, ctx.paths.config_dir, file)
         if server_only:
-            title = "订阅服务器设置"
-            description = "修改证书、地址或端口后会重新申请/生成证书并重启订阅服务器, 所有订阅链接随之变化"
+            title = tr('订阅服务器设置')
+            description = tr('修改证书、地址或端口后会重新申请/生成证书并重启订阅服务器, 所有订阅链接随之变化')
         elif item:
-            title = f"修改订阅 · {item.name}"
-            description = "修改后立即生效(订阅服务器会自动读取新的设置)"
+            title = tr('修改订阅 · {name}').format(name=item.name)
+            description = tr('修改后立即生效(订阅服务器会自动读取新的设置)')
         else:
-            title = "新建订阅链接"
-            description = ("用 HTTPS 提供客户端配置的下载链接, 客户端填写链接即可导入和自动更新。"
-                           if show_server else f"订阅服务器: {config.server.base_url} "
-                                               f"({CERT_LABELS.get(config.server.cert_mode, '')})")
+            title = tr('新建订阅链接')
+            description = (tr('用 HTTPS 提供客户端配置的下载链接, 客户端填写链接即可导入和自动更新。')
+                           if show_server else tr('订阅服务器: {base_url} ({v0})').format(base_url=config.server.base_url, v0=CERT_LABELS.get(config.server.cert_mode, '')))
         super().__init__(title, fields, {}, description=description, form_ctx=FormContext())
         self.ctx = ctx
         self.config = config
@@ -206,12 +200,12 @@ class SubscriptionFormScreen(FormScreen):
 
         confirmations = []
         if self.show_server and config.server.cert_mode == 'self-signed' and new_server:
-            confirmations.append(ConfirmDialog("自签证书的风险", SELF_SIGNED_RISK, "我了解风险, 继续", danger=True))
+            confirmations.append(ConfirmDialog(tr('自签证书的风险'), SELF_SIGNED_RISK, tr('我了解风险, 继续'), danger=True))
         if target and target.age_recipient and not (self.item and self.item.age_recipient):
             confirmations.append(ConfirmDialog(
-                "确认客户端支持 age 加密",
-                "启用后订阅内容会用 age 加密(ASCII armor 格式), 不支持 age 的客户端会导入失败。\n\n"
-                + AGE_HELP + "\n\n请确认你使用的客户端支持后再继续。", "已确认, 继续"))
+                tr('确认客户端支持 age 加密'),
+                tr('启用后订阅内容会用 age 加密(ASCII armor 格式), 不支持 age 的客户端会导入失败。\n\n')
+                + AGE_HELP + tr('\n\n请确认你使用的客户端支持后再继续。'), tr('已确认, 继续')))
 
         def proceed():
             self.app.switch_screen(SubscriptionApplyScreen(self.ctx, config, target, needs_cert, identity))
@@ -226,7 +220,7 @@ class SubscriptionFormScreen(FormScreen):
             if ok:
                 self.confirm_all(dialogs[1:], then)
             else:
-                self.notify("已取消, 没有修改任何设置", severity='warning')
+                self.notify(tr('已取消, 没有修改任何设置'), severity='warning')
         self.app.push_screen(dialogs[0], answered)
 
 
@@ -235,24 +229,25 @@ class SubscriptionFormScreen(FormScreen):
 def result_text(config, item, identity):
     url = config.url(item)
     text = Text()
-    text.append("订阅链接\n", style='bold')
+    text.append(tr('订阅链接\n'), style='bold')
     text.append(url + "\n\n", style='bold #38BDF8')
-    rows = [("名称", item.name), ("客户端配置", item.file), ("更新间隔", f"{item.interval} 小时"),
-            ("证书", CERT_LABELS.get(config.server.cert_mode, ''))]
+    rows = [(tr('名称'), item.name), (tr('客户端配置'), item.file), (tr('更新间隔'), tr('{interval} 小时').format(interval=item.interval)),
+            (tr('证书'), CERT_LABELS.get(config.server.cert_mode, ''))]
+    width = label_width([label for label, _ in rows])
     for label, value in rows:
-        text.append(f"{label:<6}", style='#94A3B8')
+        text.append(pad(label, width), style='#94A3B8')
         text.append(f"{value}\n")
     if config.server.cert_mode == 'self-signed':
-        text.append("\n⚠ 自签证书: 客户端下载订阅时需要关闭证书校验\n", style='bold #FBBF24')
+        text.append(tr('\n⚠ 自签证书: 客户端下载订阅时需要关闭证书校验\n'), style='bold #FBBF24')
     if item.age_recipient:
-        text.append("\nage 加密  ", style='bold #A78BFA')
+        text.append(tr('\nage 加密  '), style='bold #A78BFA')
         text.append(item.age_recipient + "\n", style='#CBD5E1')
         if identity:
-            text.append("私钥(请妥善保存, 填写到客户端; 也可以在订阅管理页按 k 查看):\n", style='bold #FBBF24')
+            text.append(tr('私钥(请妥善保存, 填写到客户端; 也可以在订阅管理页按 k 查看):\n'), style='bold #FBBF24')
             text.append(identity + "\n", style='bold #F472B6')
-        text.append("客户端: 环境变量 CLASH_AGE_SECRET_KEY 或 proxy-provider 的 age-secret-key\n", style='#94A3B8')
+        text.append(tr('客户端: 环境变量 CLASH_AGE_SECRET_KEY 或 proxy-provider 的 age-secret-key\n'), style='#94A3B8')
     port = config.server.port
-    text.append(f"\n防火墙需要放行 TCP {port}:\n", style='bold')
+    text.append(tr('\n防火墙需要放行 TCP {port}:\n').format(port=port), style='bold')
     for system, commands in hints.firewall_commands(port, ('tcp',)).items():
         text.append(f"  {system}: {'; '.join(commands)}\n", style='#94A3B8')
     return text
@@ -261,11 +256,11 @@ def result_text(config, item, identity):
 class SubscriptionApplyScreen(Screen):
     """准备证书 → 保存订阅配置 → 启动订阅服务器 → 显示订阅链接和二维码"""
 
-    SUB_TITLE = "订阅链接"
+    SUB_TITLE = tr('订阅链接')
     BINDINGS = [
-        Binding('escape', 'back', '返回'),
-        Binding('c', 'copy_url', '复制链接'),
-        Binding('k', 'copy_identity', '复制 age 私钥'),
+        Binding('escape', 'back', tr('返回')),
+        Binding('c', 'copy_url', tr('复制链接')),
+        Binding('k', 'copy_identity', tr('复制 age 私钥')),
     ]
 
     def __init__(self, ctx, config, item, needs_cert, identity=None):
@@ -280,7 +275,7 @@ class SubscriptionApplyScreen(Screen):
 
     def compose(self):
         yield header()
-        yield Static(Text("正在设置订阅链接…", style='bold'), id='state', classes='panel')
+        yield Static(Text(tr('正在设置订阅链接…'), style='bold'), id='state', classes='panel')
         with Horizontal(id='progress-main'):
             with Vertical(id='steps-box'):
                 yield StepList(id='steps')
@@ -292,14 +287,14 @@ class SubscriptionApplyScreen(Screen):
             with VerticalScroll(id='sub-info-box'):
                 yield Static(id='sub-info')
         with Horizontal(classes='buttons'):
-            yield Button("复制链接 (c)", variant='primary', id='copy-url', disabled=True)
-            yield Button("复制 age 私钥 (k)", id='copy-identity', disabled=True)
-            yield Button("订阅管理", id='manage', disabled=True)
+            yield Button(tr('复制链接 (c)'), variant='primary', id='copy-url', disabled=True)
+            yield Button(tr('复制 age 私钥 (k)'), id='copy-identity', disabled=True)
+            yield Button(tr('订阅管理'), id='manage', disabled=True)
         yield Footer()
 
     def on_mount(self):
-        self.query_one('#steps-box').border_title = "步骤"
-        self.query_one('#log').border_title = "详细日志"
+        self.query_one('#steps-box').border_title = tr('步骤')
+        self.query_one('#log').border_title = tr('详细日志')
         self.query_one('#download').display = False
         self.query_one('#sub-result').display = False
         self.run_apply()
@@ -325,20 +320,20 @@ class SubscriptionApplyScreen(Screen):
         self.query_one('#manage', Button).disabled = False
         state = self.query_one('#state', Static)
         if not ok:
-            state.update(Text.assemble(("✗ 设置失败: ", 'bold #F87171'), (error or '', '#F87171'),
-                                       ("\n按 Esc 返回修改", '#94A3B8')))
+            state.update(Text.assemble((tr('✗ 设置失败: '), 'bold #F87171'), (error or '', '#F87171'),
+                                       (tr('\n按 Esc 返回修改'), '#94A3B8')))
             return
         if self.item is None:
-            state.update(Text.assemble(("✓ 订阅服务器已更新: ", 'bold #34D399'), self.config.server.base_url))
+            state.update(Text.assemble((tr('✓ 订阅服务器已更新: '), 'bold #34D399'), self.config.server.base_url))
             return
-        state.update(Text.assemble(("✓ 订阅链接已就绪", 'bold #34D399'),
-                                   ("  在客户端中添加订阅(URL)即可导入, 也可以用手机扫码", '#94A3B8')))
+        state.update(Text.assemble((tr('✓ 订阅链接已就绪'), 'bold #34D399'),
+                                   (tr('  在客户端中添加订阅(URL)即可导入, 也可以用手机扫码'), '#94A3B8')))
         self.query_one('#progress-main').display = False
         self.query_one('#sub-result').display = True
         url = self.config.url(self.item)
         self.query_one('#sub-qr', Static).update(qr_text(url))
         self.query_one('#sub-info', Static).update(result_text(self.config, self.item, self.identity))
-        self.query_one('#sub-qr-box').border_title = "扫码导入"
+        self.query_one('#sub-qr-box').border_title = tr('扫码导入')
         self.query_one('#sub-info-box').border_title = self.item.name
         self.query_one('#copy-url', Button).disabled = False
         self.query_one('#copy-identity', Button).disabled = not self.item.age_identity
@@ -347,13 +342,13 @@ class SubscriptionApplyScreen(Screen):
     def action_copy_url(self):
         if self.succeeded and self.item:
             self.app.copy_to_clipboard(self.config.url(self.item))
-            self.notify("已复制订阅链接")
+            self.notify(tr('已复制订阅链接'))
 
     @on(Button.Pressed, '#copy-identity')
     def action_copy_identity(self):
         if self.succeeded and self.item and self.item.age_identity:
             self.app.copy_to_clipboard(self.item.age_identity)
-            self.notify("已复制 age 私钥, 请妥善保存")
+            self.notify(tr('已复制 age 私钥, 请妥善保存'))
 
     @on(Button.Pressed, '#manage')
     def _manage(self):
@@ -361,7 +356,7 @@ class SubscriptionApplyScreen(Screen):
 
     def action_back(self):
         if self.running:
-            self.notify("正在设置, 请等待完成", severity='warning')
+            self.notify(tr('正在设置, 请等待完成'), severity='warning')
             return
         self.app.pop_screen()
 
@@ -372,39 +367,39 @@ def server_text(config, running, expiry):
     text = Text()
     server = config.server
     if server is None:
-        text.append("还没有订阅服务器。", style='bold #94A3B8')
-        text.append("按 a 创建第一个订阅链接: 选择证书方式、设置访问路径, 完成后得到订阅链接和二维码", style='#94A3B8')
+        text.append(tr('还没有订阅服务器。'), style='bold #94A3B8')
+        text.append(tr('按 a 创建第一个订阅链接: 选择证书方式、设置访问路径, 完成后得到订阅链接和二维码'), style='#94A3B8')
         return text
     if running:
-        text.append("● 运行中", style='bold #34D399')
+        text.append(tr('● 运行中'), style='bold #34D399')
     elif running is None:
-        text.append("… 检查中", style='bold #94A3B8')
+        text.append(tr('… 检查中'), style='bold #94A3B8')
     else:
-        text.append("○ 未运行", style='bold #F87171')
+        text.append(tr('○ 未运行'), style='bold #F87171')
     text.append(f"   {server.base_url}   ", style='bold')
     text.append_text(badges(badge(CERT_LABELS.get(server.cert_mode, server.cert_mode),
                                   "#FBBF24" if server.cert_mode == 'self-signed' else "#34D399")))
     if expiry:
-        text.append(f"   证书到期 {expiry:%Y-%m-%d %H:%M} UTC", style='#94A3B8')
+        text.append(tr('   证书到期 {expiry:%Y-%m-%d %H:%M} UTC').format(expiry=expiry), style='#94A3B8')
     if server.cert_mode == 'self-signed':
-        text.append("\n⚠ 自签证书: 客户端需要关闭证书校验", style='#FBBF24')
+        text.append(tr('\n⚠ 自签证书: 客户端需要关闭证书校验'), style='#FBBF24')
     return text
 
 
 class SubscriptionScreen(Screen):
-    SUB_TITLE = "订阅链接"
+    SUB_TITLE = tr('订阅链接')
     BINDINGS = [
-        Binding('escape', 'app.pop_screen', '返回'),
-        Binding('a', 'add', '新建订阅'),
-        Binding('e', 'edit', '修改'),
-        Binding('d', 'delete', '删除'),
-        Binding('v', 'qr', '二维码'),
-        Binding('c', 'copy_url', '复制链接'),
-        Binding('k', 'show_identity', 'age 私钥'),
-        Binding('s', 'server', '服务器设置'),
-        Binding('g', 'generate', '生成客户端配置'),
-        Binding('t', 'restart', '重启服务', show=False),
-        Binding('x', 'stop', '停止服务', show=False),
+        Binding('escape', 'app.pop_screen', tr('返回')),
+        Binding('a', 'add', tr('新建订阅')),
+        Binding('e', 'edit', tr('修改')),
+        Binding('d', 'delete', tr('删除')),
+        Binding('v', 'qr', tr('二维码')),
+        Binding('c', 'copy_url', tr('复制链接')),
+        Binding('k', 'show_identity', tr('age 私钥')),
+        Binding('s', 'server', tr('服务器设置')),
+        Binding('g', 'generate', tr('生成客户端配置')),
+        Binding('t', 'restart', tr('重启服务'), show=False),
+        Binding('x', 'stop', tr('停止服务'), show=False),
     ]
 
     def __init__(self, ctx):
@@ -419,16 +414,16 @@ class SubscriptionScreen(Screen):
         yield DataTable(id='subs', cursor_type='row', zebra_stripes=True)
         yield Static(id='hint', classes='hint')
         with Horizontal(classes='buttons'):
-            yield Button("✚ 新建订阅", variant='primary', id='btn-add')
-            yield Button("二维码", id='btn-qr')
-            yield Button("复制链接", id='btn-copy_url')
-            yield Button("服务器设置", id='btn-server')
-            yield Button("生成客户端配置", id='btn-generate')
+            yield Button(tr('✚ 新建订阅'), variant='primary', id='btn-add')
+            yield Button(tr('二维码'), id='btn-qr')
+            yield Button(tr('复制链接'), id='btn-copy_url')
+            yield Button(tr('服务器设置'), id='btn-server')
+            yield Button(tr('生成客户端配置'), id='btn-generate')
         yield Footer()
 
     def on_mount(self):
-        self.query_one('#sub-server').border_title = "订阅服务器"
-        self.query_one('#subs', DataTable).add_columns("名称", "客户端配置", "加密", "更新间隔", "订阅链接")
+        self.query_one('#sub-server').border_title = tr('订阅服务器')
+        self.query_one('#subs', DataTable).add_columns(tr('名称'), tr('客户端配置'), tr('加密'), tr('更新间隔'), tr('订阅链接'))
         self.load()
 
     def on_screen_resume(self):
@@ -451,14 +446,13 @@ class SubscriptionScreen(Screen):
         for index, item in enumerate(self.config.subscriptions):
             url = self.config.url(item)
             masked = url.rsplit('/', 1)[0] + "/" + item.token[:4] + "…"
-            file_cell = Text(item.file) if item.file in files else Text(f"{item.file} (文件不存在)", style='#F87171')
+            file_cell = Text(item.file) if item.file in files else Text(tr('{file} (文件不存在)').format(file=item.file), style='#F87171')
             table.add_row(Text(item.name, style='bold'), file_cell,
                           Text("✓ age", style='#A78BFA') if item.age_recipient else Text("—", style='#64748B'),
-                          f"{item.interval} 小时", Text(masked, style='#38BDF8'), key=str(index))
+                          tr('{interval} 小时').format(interval=item.interval), Text(masked, style='#38BDF8'), key=str(index))
         count = len(self.config.subscriptions)
         self.query_one('#hint', Static).update(
-            f"共 {count} 个订阅 · a 新建 · e 修改 · v 二维码 · c 复制链接 · k 查看 age 私钥 · s 服务器设置 · "
-            f"t 重启 / x 停止订阅服务器" if count else "还没有订阅, 按 a 新建")
+            tr('共 {count} 个订阅 · a 新建 · e 修改 · v 二维码 · c 复制链接 · k 查看 age 私钥 · s 服务器设置 · t 重启 / x 停止订阅服务器').format(count=count) if count else tr('还没有订阅, 按 a 新建'))
         self.query_one('#sub-server', Static).update(server_text(self.config, None, None))
         self.check_server()
 
@@ -474,7 +468,7 @@ class SubscriptionScreen(Screen):
     def selected(self):
         table = self.query_one('#subs', DataTable)
         if self.config is None or table.row_count == 0:
-            self.notify("还没有订阅", severity='warning')
+            self.notify(tr('还没有订阅'), severity='warning')
             return None
         row_key, _ = table.coordinate_to_cell_key(table.cursor_coordinate)
         return self.config.subscriptions[int(row_key.value)]
@@ -504,32 +498,32 @@ class SubscriptionScreen(Screen):
     def action_qr(self):
         item = self.selected()
         if item:
-            self.app.push_screen(QRDialog(f"订阅 · {item.name}", [self.config.url(item)]))
+            self.app.push_screen(QRDialog(tr('订阅 · {name}').format(name=item.name), [self.config.url(item)]))
 
     def action_copy_url(self):
         item = self.selected()
         if item:
             self.app.copy_to_clipboard(self.config.url(item))
-            self.notify(f"已复制订阅 {item.name} 的链接")
+            self.notify(tr('已复制订阅 {name} 的链接').format(name=item.name))
 
     def action_show_identity(self):
         item = self.selected()
         if not item:
             return
         if not item.age_recipient:
-            self.notify("这个订阅没有使用 age 加密", severity='warning')
+            self.notify(tr('这个订阅没有使用 age 加密'), severity='warning')
             return
         if not item.age_identity:
-            self.notify("这个订阅使用你自己提供的公钥, 私钥不在服务器上", severity='warning')
+            self.notify(tr('这个订阅使用你自己提供的公钥, 私钥不在服务器上'), severity='warning')
             return
 
         def copy(ok):
             if ok:
                 self.app.copy_to_clipboard(item.age_identity)
-                self.notify("已复制 age 私钥")
-        self.app.push_screen(ConfirmDialog(f"age 私钥 · {item.name}",
-                                           f"{item.age_identity}\n\n公钥: {item.age_recipient}\n\n{AGE_HELP}",
-                                           "复制私钥"), copy)
+                self.notify(tr('已复制 age 私钥'))
+        self.app.push_screen(ConfirmDialog(tr('age 私钥 · {name}').format(name=item.name),
+                                           tr('{age_identity}\n\n公钥: {age_recipient}\n\n{AGE_HELP}').format(age_identity=item.age_identity, age_recipient=item.age_recipient, AGE_HELP=AGE_HELP),
+                                           tr('复制私钥')), copy)
 
     def action_delete(self):
         item = self.selected()
@@ -541,10 +535,10 @@ class SubscriptionScreen(Screen):
                 return
             self.config.remove(item.name)
             subscription.save(self.config, config_file(self.ctx))
-            self.notify(f"已删除订阅 {item.name}, 链接立即失效")
+            self.notify(tr('已删除订阅 {name}, 链接立即失效').format(name=item.name))
             self.load()
-        self.app.push_screen(ConfirmDialog("删除订阅", f"删除订阅 {item.name}? 已经导入这个链接的客户端将无法再更新。",
-                                           "删除", danger=True), confirmed)
+        self.app.push_screen(ConfirmDialog(tr('删除订阅'), tr('删除订阅 {name}? 已经导入这个链接的客户端将无法再更新。').format(name=item.name),
+                                           tr('删除'), danger=True), confirmed)
 
     def action_restart(self):
         if self.config is None or self.config.server is None:
@@ -552,7 +546,7 @@ class SubscriptionScreen(Screen):
 
         def run():
             ok = sub_system.restart(self.ctx.runner)
-            self.app.call_from_thread(self.notify, "订阅服务器已重启" if ok else "重启失败, 请查看 journalctl -u mscript-sub",
+            self.app.call_from_thread(self.notify, tr('订阅服务器已重启') if ok else tr('重启失败, 请查看 journalctl -u mscript-sub'),
                                       severity='information' if ok else 'error')
             self.app.call_from_thread(self.check_server)
         self.run_worker(run, thread=True, exclusive=True, group='subscription-restart')
@@ -564,7 +558,7 @@ class SubscriptionScreen(Screen):
         def confirmed(ok):
             if ok:
                 sub_system.stop(self.ctx.runner)
-                self.notify("订阅服务器已停止, 按 t 可以重新启动")
+                self.notify(tr('订阅服务器已停止, 按 t 可以重新启动'))
                 self.check_server()
-        self.app.push_screen(ConfirmDialog("停止订阅服务器", "停止后所有订阅链接都无法访问, 确认停止?", "停止",
+        self.app.push_screen(ConfirmDialog(tr('停止订阅服务器'), tr('停止后所有订阅链接都无法访问, 确认停止?'), tr('停止'),
                                            danger=True), confirmed)

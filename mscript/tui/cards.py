@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 from rich.text import Text
 from textual.binding import Binding
 from textual.containers import Container
@@ -19,7 +21,7 @@ class Card(Static, can_focus=True):
         search_text: 筛选时匹配的文本
     """
 
-    BINDINGS = [Binding('enter', 'choose', '选择', show=False)]
+    BINDINGS = [Binding('enter', 'choose', tr('选择'), show=False)]
 
     class Selected(Message):
         def __init__(self, card):
@@ -195,5 +197,5 @@ class StepList(Static):
                 text.append(f"  {SPINNER[self.frame]} ", style="bold #38BDF8")
                 text.append(message, style="bold")
         if not self.items:
-            text.append("  准备中…", style="#64748B")
+            text.append(tr('  准备中…'), style="#64748B")
         self.update(text)

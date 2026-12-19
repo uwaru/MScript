@@ -1,5 +1,7 @@
 # MScript/M-TUI - 基于 Mihomo 的服务端多协议一键部署脚本/面板
 
+<p align="center">[English](README.en.md) | [Русский](README.ru.md) | [فارسی](README.fa.md) | [繁體中文](README.zh-Hant.md) | **简体中文**</p>
+
 <div align="center">
 
 **一键部署多种代理协议、可视化管理分流与配置的终端面板**
@@ -109,6 +111,8 @@ bash install_dependencies.sh
 bash run.sh
 ```
 
+第一次启动时会先选择界面语言(English、Русский、فارسی、繁體中文、简体中文)，之后可以在任意页面按 `F2` 切换，或启动时用 `bash run.sh --language en` 指定。安装脚本的提示语言跟随系统的 `LANG`，也可以用 `MSCRIPT_LANG=ru bash install_dependencies.sh` 指定。
+
 ### 更新脚本
 
 删除旧的脚本目录后重新下载即可。已部署的协议、配置、证书、节点记录和配置备份都保存在 `/root/.config/mihomo`，不会受影响。
@@ -206,6 +210,7 @@ export UV_PYTHON_INSTALL_DIR=$PWD/.uv/python UV_CACHE_DIR=$PWD/.uv/cache
 | `Ctrl+P` | 命令面板：输入关键字直接跳转到任意功能、协议部署、节点和配置模块(如输入 `hy2`、`规则`、`日志`) |
 | `?` | 当前页面的快捷键帮助 |
 | `Ctrl+T` | 切换配色主题(内置多套主题，选择会保存) |
+| `F2` | 切换界面语言(English / Русский / فارسی / 繁體中文 / 简体中文)，切换后自动重新启动 |
 | `Esc` | 返回 |
 
 屏幕底部会显示当前页面可用的按键，也可以直接用鼠标点击。
@@ -638,6 +643,11 @@ cd ~ && rm -rf MScript-main main.zip
 6. **订阅链接** - 优先使用域名证书或 IP 证书；订阅链接不要公开分享，泄露后在订阅管理中修改访问路径
 
 ## 📝 更新日志
+
+### v3.1.2 (2026-12-19)
+
+- 软件和文档支持 English、Русский、فارسی、繁體中文、简体中文：第一次启动时选择界面语言，任意页面按 `F2` 切换(也可以用 `--language` 指定)；安装脚本的提示跟随系统语言
+- README 提供各语言版本(页面顶部切换)
 
 ### v3.1.1 (2026-12-19)
 

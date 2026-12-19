@@ -11,6 +11,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 import os
 from dataclasses import dataclass
 from datetime import datetime
@@ -42,7 +44,7 @@ class DeployedListener:
 
     @property
     def label(self):
-        return self.protocol.name if self.protocol else str(self.listener.get('type', '未知'))
+        return self.protocol.name if self.protocol else str(self.listener.get('type', tr('未知')))
 
     @property
     def client(self):
@@ -63,7 +65,7 @@ def load_state(config_dir):
         store = StateStore(config_dir)
         broken = store.path.with_name(f"{store.path.name}.broken-{datetime.now():%Y%m%d-%H%M%S}")
         os.replace(store.path, broken)
-        return store, f"{e}; 已将其改名为 {broken.name} 并重新记录"
+        return store, tr('{e}; 已将其改名为 {name} 并重新记录').format(e=e, name=broken.name)
 
 
 def apply_listener(config_dir, protocol, opts, public_ip):
@@ -164,7 +166,7 @@ def set_cdn(config_dir, name, cdn):
     if not entry:
         raise KeyError(name)
     if cdn and not cdn_supported(entry):
-        raise ValidationError("只有 WS / gRPC / XHTTP 传输层(TLS 或无 TLS)的节点可以经过 CDN")
+        raise ValidationError(tr('只有 WS / gRPC / XHTTP 传输层(TLS 或无 TLS)的节点可以经过 CDN'))
     protocol = protocols.get(entry['protocol'])
     options = dict(entry['options'])
     options['transport'] = with_cdn(options['transport'], cdn)

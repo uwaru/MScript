@@ -6,6 +6,8 @@ validate_* 函数返回 bool。
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 import base64
 import binascii
 import re
@@ -36,9 +38,9 @@ def validate_domain(domain):
 
 def domain_error(domain):
     if not domain:
-        return "域名不能为空"
+        return tr('域名不能为空')
     if not validate_domain(domain):
-        return "域名格式不正确"
+        return tr('域名格式不正确')
     return None
 
 
@@ -49,19 +51,19 @@ def validate_uuid(value):
 
 def uuid_error(value):
     if not validate_uuid(value):
-        return f"UUID 格式不正确(示例: {UUID_EXAMPLE})"
+        return tr('UUID 格式不正确(示例: {UUID_EXAMPLE})').format(UUID_EXAMPLE=UUID_EXAMPLE)
     return None
 
 
 def email_error(email):
     """申请证书用的邮箱"""
     if not email:
-        return "邮箱不能为空"
+        return tr('邮箱不能为空')
     if not EMAIL_PATTERN.match(email):
-        return "邮箱格式不正确"
+        return tr('邮箱格式不正确')
     email_domain = email.split('@')[1].lower()
     if email_domain in FORBIDDEN_EMAIL_DOMAINS:
-        return f"不能使用测试域名 '{email_domain}' 作为邮箱, 请使用真实的邮箱地址(如 Gmail, Outlook 等)"
+        return tr("不能使用测试域名 '{email_domain}' 作为邮箱, 请使用真实的邮箱地址(如 Gmail, Outlook 等)").format(email_domain=email_domain)
     return None
 
 
@@ -74,16 +76,16 @@ def port_error(port):
     try:
         value = int(port)
     except (TypeError, ValueError):
-        return "端口号必须是整数"
+        return tr('端口号必须是整数')
     if not 1 <= value <= 65535:
-        return "端口号必须在 1-65535 之间"
+        return tr('端口号必须在 1-65535 之间')
     return None
 
 
 def port_warning(port):
     """合法但需要提醒的端口"""
     if int(port) < 1024:
-        return "使用小于 1024 的端口需要 root 权限"
+        return tr('使用小于 1024 的端口需要 root 权限')
     return None
 
 
@@ -92,11 +94,11 @@ def int_range_error(value, minimum=None, maximum=None):
     try:
         value = int(value)
     except (TypeError, ValueError):
-        return "请输入整数"
+        return tr('请输入整数')
     if (minimum is not None and value < minimum) or (maximum is not None and value > maximum):
         low = minimum if minimum is not None else ''
         high = maximum if maximum is not None else ''
-        return f"取值范围: {low}-{high}"
+        return tr('取值范围: {low}-{high}').format(low=low, high=high)
     return None
 
 
@@ -105,14 +107,14 @@ def base64_error(value):
     try:
         base64.b64decode(value, validate=True)
     except (binascii.Error, ValueError):
-        return "不是有效的 base64 字符串"
+        return tr('不是有效的 base64 字符串')
     return None
 
 
 def http_url_error(url):
     """需要 http:// 或 https:// 开头的网址(如 Hysteria2 伪装站)"""
     if not url.startswith(('http://', 'https://')):
-        return "网址需要以 http:// 或 https:// 开头"
+        return tr('网址需要以 http:// 或 https:// 开头')
     return None
 
 
@@ -125,15 +127,15 @@ def ss2022_password_error(password, length):
             return None
     except ValueError:
         pass
-    return f"密码必须是 {length} 字节数据的 base64 编码"
+    return tr('密码必须是 {length} 字节数据的 base64 编码').format(length=length)
 
 
 def snell_psk_error(psk, version):
     """Snell PSK; v6 要求 12-255 字节"""
     if not psk:
-        return "PSK 不能为空"
+        return tr('PSK 不能为空')
     if version == 6 and not 12 <= len(psk.encode()) <= 255:
-        return "Snell v6 的 PSK 长度必须在 12-255 字节之间"
+        return tr('Snell v6 的 PSK 长度必须在 12-255 字节之间')
     return None
 
 
@@ -142,16 +144,16 @@ def padding_block_error(block):
     try:
         parts = block.split('-')
         if len(parts) != 3:
-            return "格式错误,应为 probability-min-max"
+            return tr('格式错误,应为 probability-min-max')
         probability, min_val, max_val = (int(part) for part in parts)
     except ValueError:
-        return "必须为整数"
+        return tr('必须为整数')
     if probability < 0 or probability > 100:
-        return "概率必须在 0-100 之间"
+        return tr('概率必须在 0-100 之间')
     if min_val < 0:
-        return "最小值不能小于 0"
+        return tr('最小值不能小于 0')
     if max_val < min_val:
-        return "最大值不能小于最小值"
+        return tr('最大值不能小于最小值')
     return None
 
 
@@ -161,24 +163,24 @@ def first_padding_error(block):
     if error:
         return error
     if not block.startswith("100-"):
-        return "第一个 Padding 必须是 100% 概率"
+        return tr('第一个 Padding 必须是 100% 概率')
     if int(block.split('-')[1]) < 35:
-        return "第一个 Padding 的最小长度必须 >= 35 字节"
+        return tr('第一个 Padding 的最小长度必须 >= 35 字节')
     return None
 
 
 def padding_chain_error(chain):
     """VLESS Encryption 完整 padding 串: padding.delay.padding... 用 '.' 连接, padding 和 delay 交替出现"""
     if not chain:
-        return "Padding 不能为空"
+        return tr('Padding 不能为空')
     blocks = chain.split('.')
     error = first_padding_error(blocks[0])
     if error:
-        return f"第 1 块: {error}"
+        return tr('第 1 块: {error}').format(error=error)
     for index, block in enumerate(blocks[1:], 2):
         error = padding_block_error(block)
         if error:
-            return f"第 {index} 块: {error}"
+            return tr('第 {index} 块: {error}').format(index=index, error=error)
     return None
 
 
@@ -187,11 +189,11 @@ def ticket_time_error(ticket_time):
     if ticket_time == '0s':
         return None
     if not ticket_time.endswith('s'):
-        return "格式错误,请输入如 300s 的格式"
+        return tr('格式错误,请输入如 300s 的格式')
     try:
         seconds = int(ticket_time[:-1])
     except ValueError:
-        return "格式错误,请输入如 300s 的格式"
+        return tr('格式错误,请输入如 300s 的格式')
     if not 300 <= seconds <= 600:
-        return "时间必须在 300-600 秒之间"
+        return tr('时间必须在 300-600 秒之间')
     return None

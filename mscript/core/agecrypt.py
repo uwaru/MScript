@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 import base64
 import hashlib
 import hmac
@@ -59,7 +61,7 @@ def _convert_bits(data, from_bits, to_bits, pad):
         if bits:
             result.append((acc << (to_bits - bits)) & maxv)
     elif bits >= from_bits or ((acc << (to_bits - bits)) & maxv):
-        raise AgeError("Bech32 数据填充不正确")
+        raise AgeError(tr('Bech32 数据填充不正确'))
     return result
 
 
@@ -73,17 +75,17 @@ def bech32_encode(hrp, data):
 def bech32_decode(text):
     """→ (hrp, bytes); 不限制长度(age 的密钥超过 BIP173 的 90 字符限制)"""
     if text.lower() != text and text.upper() != text:
-        raise AgeError("Bech32 不能大小写混用")
+        raise AgeError(tr('Bech32 不能大小写混用'))
     text = text.lower()
     pos = text.rfind("1")
     if pos < 1 or pos + 7 > len(text):
-        raise AgeError("不是有效的 Bech32 字符串")
+        raise AgeError(tr('不是有效的 Bech32 字符串'))
     hrp, data = text[:pos], text[pos + 1:]
     if any(c not in BECH32_CHARSET for c in data):
-        raise AgeError("Bech32 包含无效字符")
+        raise AgeError(tr('Bech32 包含无效字符'))
     values = [BECH32_CHARSET.index(c) for c in data]
     if _polymod(_hrp_expand(hrp) + values) != 1:
-        raise AgeError("Bech32 校验和错误")
+        raise AgeError(tr('Bech32 校验和错误'))
     return hrp, bytes(_convert_bits(values[:-6], 5, 8, False))
 
 
@@ -201,10 +203,10 @@ def aead_encrypt(key, nonce, plaintext, aad=b''):
 
 def aead_decrypt(key, nonce, data, aad=b''):
     if len(data) < 16:
-        raise AgeError("密文太短")
+        raise AgeError(tr('密文太短'))
     ciphertext, tag = data[:-16], data[-16:]
     if not hmac.compare_digest(_aead_tag(key, nonce, aad, ciphertext), tag):
-        raise AgeError("解密失败(数据被修改或密钥不对)")
+        raise AgeError(tr('解密失败(数据被修改或密钥不对)'))
     return chacha20_xor(key, 1, nonce, ciphertext)
 
 
@@ -234,7 +236,7 @@ def parse_identity(identity):
     """AGE-SECRET-KEY-1... → 32 字节私钥"""
     hrp, data = bech32_decode(identity.strip())
     if hrp != IDENTITY_HRP or len(data) != 32:
-        raise AgeError("不是 age X25519 私钥(AGE-SECRET-KEY-1...)")
+        raise AgeError(tr('不是 age X25519 私钥(AGE-SECRET-KEY-1...)'))
     return data
 
 
@@ -242,7 +244,7 @@ def parse_recipient(recipient):
     """age1... → 32 字节公钥"""
     hrp, data = bech32_decode(recipient.strip())
     if hrp != RECIPIENT_HRP or len(data) != 32:
-        raise AgeError("不是 age X25519 公钥(age1...)")
+        raise AgeError(tr('不是 age X25519 公钥(age1...)'))
     return data
 
 
@@ -266,10 +268,10 @@ def _b64(data):
 
 def _unb64(text):
     if '=' in text or any(c.isspace() for c in text):
-        raise AgeError("头部 base64 不规范")
+        raise AgeError(tr('头部 base64 不规范'))
     data = base64.b64decode(text + '=' * (-len(text) % 4))
     if _b64(data) != text:
-        raise AgeError("头部 base64 不规范")
+        raise AgeError(tr('头部 base64 不规范'))
     return data
 
 
@@ -280,7 +282,7 @@ def _payload_nonce(counter, last):
 def encrypt(plaintext, recipients, armor=True):
     """用一个或多个 X25519 公钥加密, 默认返回 ASCII armor 文本(str), armor=False 时返回 bytes"""
     if not recipients:
-        raise AgeError("至少需要一个公钥")
+        raise AgeError(tr('至少需要一个公钥'))
     file_key = os.urandom(16)
     header = INTRO
     for recipient in recipients:
@@ -289,7 +291,7 @@ def encrypt(plaintext, recipients, armor=True):
         share = x25519(ephemeral, BASEPOINT)
         shared = x25519(ephemeral, public)
         if shared == b'\x00' * 32:
-            raise AgeError("无效的公钥")
+            raise AgeError(tr('无效的公钥'))
         wrap_key = hkdf(shared, share + public, X25519_LABEL)
         body = aead_encrypt(wrap_key, b'\x00' * 12, file_key)
         header += f"-> X25519 {_b64(share)}\n{_b64(body)}\n".encode()
@@ -315,10 +317,10 @@ def armor_encode(data):
 def armor_decode(text):
     lines = text.strip().split("\n")
     if lines[0] != ARMOR_BEGIN or lines[-1] != ARMOR_END:
-        raise AgeError("不是 age armor 格式")
+        raise AgeError(tr('不是 age armor 格式'))
     body = lines[1:-1]
     if any(len(line) != 64 for line in body[:-1]) or (body and not 0 < len(body[-1]) <= 64):
-        raise AgeError("armor 行长度不正确")
+        raise AgeError(tr('armor 行长度不正确'))
     return base64.b64decode("".join(body), validate=True)
 
 
@@ -332,7 +334,7 @@ def decrypt(data, identity):
     our_public = x25519(secret, BASEPOINT)
     end = data.find(b"\n---")
     if not data.startswith(INTRO) or end < 0:
-        raise AgeError("不是 age 文件")
+        raise AgeError(tr('不是 age 文件'))
     line_end = data.index(b"\n", end + 1)
     header_lines = data[len(INTRO):end + 1].decode().split("\n")[:-1]
     mac_line = data[end + 1:line_end].decode()
@@ -348,26 +350,26 @@ def decrypt(data, identity):
             continue
         share = _unb64(args[2])
         if len(share) != 32:
-            raise AgeError("X25519 share 长度错误")
+            raise AgeError(tr('X25519 share 长度错误'))
         shared = x25519(secret, share)
         if shared == b'\x00' * 32:
-            raise AgeError("无效的 X25519 share")
+            raise AgeError(tr('无效的 X25519 share'))
         wrap_key = hkdf(shared, share + our_public, X25519_LABEL)
         try:
             file_key = aead_decrypt(wrap_key, b'\x00' * 12, _unb64(body))
         except AgeError:
             continue
     if file_key is None:
-        raise AgeError("没有与这个私钥匹配的接收者")
+        raise AgeError(tr('没有与这个私钥匹配的接收者'))
     mac = hmac.new(hkdf(file_key, b'', b"header"), data[:end + 4], hashlib.sha256).digest()
     if not hmac.compare_digest(_unb64(mac_line[4:]), mac):
-        raise AgeError("头部校验失败")
+        raise AgeError(tr('头部校验失败'))
 
     nonce, stream = payload[:16], payload[16:]
     payload_key = hkdf(file_key, nonce, b"payload")
     size = CHUNK_SIZE + 16
     chunks = [stream[i:i + size] for i in range(0, len(stream), size)]
     if not chunks:
-        raise AgeError("缺少数据")
+        raise AgeError(tr('缺少数据'))
     return b''.join(aead_decrypt(payload_key, _payload_nonce(i, i == len(chunks) - 1), chunk)
                     for i, chunk in enumerate(chunks))

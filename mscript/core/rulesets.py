@@ -7,6 +7,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 import re
 from dataclasses import dataclass
 
@@ -19,12 +21,12 @@ SUKKA_URL = "https://ruleset.skk.moe/Clash/{}.txt"
 DEFAULT_INTERVAL = 86400
 NAME_PATTERN = re.compile(r'^[A-Za-z0-9_.!\-\u4e00-\u9fff]+$')
 
-SOURCE_GEOSITE = "Geo 域名"
+SOURCE_GEOSITE = tr('Geo 域名')
 SOURCE_GEOIP = "Geo IP"
 SOURCE_SUKKA = "SukkaW"
 
-BEHAVIORS = (('domain', 'domain 域名列表'), ('ipcidr', 'ipcidr IP 网段列表'), ('classical', 'classical 完整规则'))
-FORMATS = (('mrs', 'mrs 二进制'), ('yaml', 'yaml'), ('text', 'text 每行一条'))
+BEHAVIORS = (('domain', tr('domain 域名列表')), ('ipcidr', tr('ipcidr IP 网段列表')), ('classical', tr('classical 完整规则')))
+FORMATS = (('mrs', tr('mrs 二进制')), ('yaml', 'yaml'), ('text', tr('text 每行一条')))
 FORMAT_EXT = {'mrs': 'mrs', 'yaml': 'yaml', 'text': 'list'}
 
 
@@ -70,11 +72,11 @@ def _sukka(path, label, category):
 
 
 PRESETS = (
-    _geosite('category-ads-all', "广告域名", 'ads'),
-    _geosite('private', "局域网与保留域名", 'private'),
-    _geosite('cn', "中国大陆域名", 'cn'),
-    _geosite('geolocation-!cn', "非中国大陆域名", 'proxy'),
-    _geosite('category-ai-!cn', "AI 服务(非中国大陆)", 'ai'),
+    _geosite('category-ads-all', tr('广告域名'), 'ads'),
+    _geosite('private', tr('局域网与保留域名'), 'private'),
+    _geosite('cn', tr('中国大陆域名'), 'cn'),
+    _geosite('geolocation-!cn', tr('非中国大陆域名'), 'proxy'),
+    _geosite('category-ai-!cn', tr('AI 服务(非中国大陆)'), 'ai'),
     _geosite('openai', "OpenAI / ChatGPT", 'ai'),
     _geosite('anthropic', "Anthropic / Claude", 'ai'),
     _geosite('google', "Google", 'other'),
@@ -85,7 +87,7 @@ PRESETS = (
     _geosite('primevideo', "Prime Video", 'stream'),
     _geosite('spotify', "Spotify", 'stream'),
     _geosite('tiktok', "TikTok", 'stream'),
-    _geosite('bilibili', "哔哩哔哩", 'cn'),
+    _geosite('bilibili', tr('哔哩哔哩'), 'cn'),
     _geosite('telegram', "Telegram", 'telegram'),
     _geosite('twitter', "X / Twitter", 'other'),
     _geosite('facebook', "Facebook / Instagram", 'other'),
@@ -94,36 +96,36 @@ PRESETS = (
     _geosite('bing', "Bing", 'other'),
     _geosite('apple', "Apple", 'other'),
     _geosite('steam', "Steam", 'other'),
-    _geosite('category-porn', "成人网站", 'other'),
-    _geoip('private', "局域网 IP", 'private'),
-    _geoip('cn', "中国大陆 IP", 'cn'),
+    _geosite('category-porn', tr('成人网站'), 'other'),
+    _geoip('private', tr('局域网 IP'), 'private'),
+    _geoip('cn', tr('中国大陆 IP'), 'cn'),
     _geoip('telegram', "Telegram IP", 'telegram'),
     _geoip('netflix', "Netflix IP", 'stream'),
     _geoip('google', "Google IP", 'other'),
     _geoip('twitter', "X / Twitter IP", 'other'),
     _geoip('facebook', "Facebook IP", 'other'),
-    _sukka('domainset/reject', "广告与追踪(域名)", 'ads'),
-    _sukka('non_ip/reject', "广告与追踪(规则)", 'ads'),
-    _sukka('ip/reject', "广告与追踪(IP)", 'ads'),
-    _sukka('non_ip/ai', "AI 服务", 'ai'),
-    _sukka('non_ip/stream', "流媒体", 'stream'),
-    _sukka('ip/stream', "流媒体 IP", 'stream'),
+    _sukka('domainset/reject', tr('广告与追踪(域名)'), 'ads'),
+    _sukka('non_ip/reject', tr('广告与追踪(规则)'), 'ads'),
+    _sukka('ip/reject', tr('广告与追踪(IP)'), 'ads'),
+    _sukka('non_ip/ai', tr('AI 服务'), 'ai'),
+    _sukka('non_ip/stream', tr('流媒体'), 'stream'),
+    _sukka('ip/stream', tr('流媒体 IP'), 'stream'),
     _sukka('non_ip/telegram', "Telegram", 'telegram'),
     _sukka('ip/telegram', "Telegram IP", 'telegram'),
-    _sukka('non_ip/global', "常见境外服务", 'proxy'),
-    _sukka('non_ip/domestic', "常见国内服务", 'cn'),
-    _sukka('ip/domestic', "国内服务 IP", 'cn'),
-    _sukka('ip/china_ip', "中国大陆 IPv4", 'cn'),
-    _sukka('ip/china_ip_ipv6', "中国大陆 IPv6", 'cn'),
-    _sukka('non_ip/lan', "局域网", 'private'),
-    _sukka('ip/lan', "局域网 IP", 'private'),
+    _sukka('non_ip/global', tr('常见境外服务'), 'proxy'),
+    _sukka('non_ip/domestic', tr('常见国内服务'), 'cn'),
+    _sukka('ip/domestic', tr('国内服务 IP'), 'cn'),
+    _sukka('ip/china_ip', tr('中国大陆 IPv4'), 'cn'),
+    _sukka('ip/china_ip_ipv6', tr('中国大陆 IPv6'), 'cn'),
+    _sukka('non_ip/lan', tr('局域网'), 'private'),
+    _sukka('ip/lan', tr('局域网 IP'), 'private'),
     _sukka('non_ip/microsoft', "Microsoft", 'other'),
-    _sukka('non_ip/apple_services', "Apple 服务", 'other'),
-    _sukka('domainset/cdn', "常见 CDN(域名)", 'other'),
-    _sukka('non_ip/cdn', "常见 CDN(规则)", 'other'),
-    _sukka('domainset/download', "大文件下载(域名)", 'other'),
-    _sukka('non_ip/download', "大文件下载(规则)", 'other'),
-    _sukka('domainset/speedtest', "测速网站", 'other'),
+    _sukka('non_ip/apple_services', tr('Apple 服务'), 'other'),
+    _sukka('domainset/cdn', tr('常见 CDN(域名)'), 'other'),
+    _sukka('non_ip/cdn', tr('常见 CDN(规则)'), 'other'),
+    _sukka('domainset/download', tr('大文件下载(域名)'), 'other'),
+    _sukka('non_ip/download', tr('大文件下载(规则)'), 'other'),
+    _sukka('domainset/speedtest', tr('测速网站'), 'other'),
 )
 PRESETS_BY_NAME = {preset.name: preset for preset in PRESETS}
 
@@ -164,11 +166,11 @@ def provider_entry(provider_type, behavior, fmt, name, url=None, path=None, inte
 
 def name_error(name, existing=(), current=None):
     if not name:
-        return "名称不能为空"
+        return tr('名称不能为空')
     if not NAME_PATTERN.match(name):
-        return "名称只能包含字母、数字、中文和 . _ - !"
+        return tr('名称只能包含字母、数字、中文和 . _ - !')
     if name != current and name in existing:
-        return f"名称 {name} 已存在"
+        return tr('名称 {name} 已存在').format(name=name)
     return None
 
 
@@ -182,25 +184,25 @@ def form_fields(existing_names, proxy_choices, current=None):
     """
     http = lambda v: v.get('type') == 'http'
     return [
-        Field('name', "名称", required=True, section="规则集合",
+        Field('name', tr('名称'), required=True, section=tr('规则集合'),
               check=lambda value, v, ctx: name_error(value, existing_names, current)),
-        Field('type', "来源", 'select', default='http', section="规则集合",
-              choices=(('http', 'http 远程下载'), ('file', 'file 本地文件'), ('inline', 'inline 直接写在配置中'))),
-        Field('behavior', "类型", 'select', default='domain', choices=BEHAVIORS, section="规则集合"),
-        Field('format', "文件格式", 'select', default='mrs', section="规则集合",
+        Field('type', tr('来源'), 'select', default='http', section=tr('规则集合'),
+              choices=(('http', tr('http 远程下载')), ('file', tr('file 本地文件')), ('inline', tr('inline 直接写在配置中')))),
+        Field('behavior', tr('类型'), 'select', default='domain', choices=BEHAVIORS, section=tr('规则集合')),
+        Field('format', tr('文件格式'), 'select', default='mrs', section=tr('规则集合'),
               choices=lambda v: FORMATS if v.get('behavior') != 'classical' else FORMATS[1:],
-              visible=lambda v: v.get('type') != 'inline', help="mrs 只支持 domain 和 ipcidr"),
-        Field('url', "下载地址", required=True, section="规则集合", visible=http,
+              visible=lambda v: v.get('type') != 'inline', help=tr('mrs 只支持 domain 和 ipcidr')),
+        Field('url', tr('下载地址'), required=True, section=tr('规则集合'), visible=http,
               check=lambda value, v, ctx: validators.http_url_error(value)),
-        Field('path', "保存路径", section="规则集合", visible=lambda v: v.get('type') != 'inline',
-              placeholder="留空自动生成 ./rules/<名称>.<格式>", required=False,
-              help="相对 mihomo 工作目录; file 类型需要自己放置该文件"),
-        Field('interval', "更新间隔(秒)", 'int', default=DEFAULT_INTERVAL, optional=True, section="规则集合",
+        Field('path', tr('保存路径'), section=tr('规则集合'), visible=lambda v: v.get('type') != 'inline',
+              placeholder=tr('留空自动生成 ./rules/<名称>.<格式>'), required=False,
+              help=tr('相对 mihomo 工作目录; file 类型需要自己放置该文件')),
+        Field('interval', tr('更新间隔(秒)'), 'int', default=DEFAULT_INTERVAL, optional=True, section=tr('规则集合'),
               visible=http),
-        Field('proxy', "下载使用的出站", 'select', default='', choices=proxy_choices, section="规则集合",
+        Field('proxy', tr('下载使用的出站'), 'select', default='', choices=proxy_choices, section=tr('规则集合'),
               visible=http),
-        Field('payload', "规则内容", 'list', section="规则集合", visible=lambda v: v.get('type') == 'inline',
-              required=True, sep=';', help="分号分隔; classical 类型写完整规则(如 DOMAIN-SUFFIX,a.com)"),
+        Field('payload', tr('规则内容'), 'list', section=tr('规则集合'), visible=lambda v: v.get('type') == 'inline',
+              required=True, sep=';', help=tr('分号分隔; classical 类型写完整规则(如 DOMAIN-SUFFIX,a.com)')),
     ]
 
 
@@ -245,7 +247,7 @@ def describe(entry):
     if kind == 'file':
         return entry.get('path', '')
     if kind == 'inline':
-        return f"{len(entry.get('payload') or [])} 条内联规则"
+        return tr('{v0} 条内联规则').format(v0=len(entry.get('payload') or []))
     return ''
 
 

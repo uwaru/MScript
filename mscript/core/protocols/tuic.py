@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 from urllib.parse import quote
 
 from .. import forms, gen, security, transport as tp, validators
@@ -9,16 +11,16 @@ from ..share import build_uri
 from .base import ClientArtifacts, Protocol, credential_error
 
 CONGESTION_LABELS = {
-    'bbr': 'bbr (推荐) - 适合大部分场景',
-    'cubic': 'cubic - 传统算法',
-    'new_reno': 'new_reno - 保守算法',
+    'bbr': tr('bbr (推荐) - 适合大部分场景'),
+    'cubic': tr('cubic - 传统算法'),
+    'new_reno': tr('new_reno - 保守算法'),
 }
 
 
 class Tuic(Protocol):
     key = 'tuic'
     name = 'TUIC V5'
-    description = 'TUIC V5 协议 - 基于 QUIC 的高性能代理'
+    description = tr('TUIC V5 协议 - 基于 QUIC 的高性能代理')
     listener_name = 'tuicv5-in'
     listener_type = 'tuic'
     security_modes = ('tls',)
@@ -40,10 +42,10 @@ class Tuic(Protocol):
 
     def extra_fields(self):
         return [
-            forms.Field('uuid', 'UUID', placeholder=forms.RANDOM_PLACEHOLDER, help="必须是标准 UUID 格式",
+            forms.Field('uuid', 'UUID', placeholder=forms.RANDOM_PLACEHOLDER, help=tr('必须是标准 UUID 格式'),
                         check=lambda v, values, ctx: validators.uuid_error(v)),
-            forms.secret_field('password', '密码'),
-            forms.Field('congestion_controller', '拥塞控制', 'select', default='bbr',
+            forms.secret_field('password', tr('密码')),
+            forms.Field('congestion_controller', tr('拥塞控制'), 'select', default='bbr',
                         choices=list(CONGESTION_LABELS.items())),
             forms.bbr_profile_field(visible=lambda values: values.get('congestion_controller') == 'bbr'),
         ]
@@ -60,11 +62,11 @@ class Tuic(Protocol):
         error = validators.uuid_error(opts.get('uuid') or '')
         if error:
             errors.append(error)
-        error = credential_error(opts.get('password'), "密码")
+        error = credential_error(opts.get('password'), tr('密码'))
         if error:
             errors.append(error)
         if opts.get('congestion_controller') not in CONGESTION_LABELS:
-            errors.append("拥塞控制算法无效")
+            errors.append(tr('拥塞控制算法无效'))
         return errors
 
     def build_listener(self, opts):
@@ -123,9 +125,9 @@ class Tuic(Protocol):
     def summary(self, opts):
         result = security.summary(opts['security'])
         result.update({
-            "端口": opts['port'],
+            tr('端口'): opts['port'],
             "UUID": opts['uuid'],
-            "密码": opts['password'],
-            "拥塞控制": opts['congestion_controller'] + (f" ({opts['bbr_profile']})" if opts['bbr_profile'] else ""),
+            tr('密码'): opts['password'],
+            tr('拥塞控制'): opts['congestion_controller'] + (f" ({opts['bbr_profile']})" if opts['bbr_profile'] else ""),
         })
         return result

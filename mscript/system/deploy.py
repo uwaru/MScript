@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 import tempfile
 import time
 from pathlib import Path
@@ -45,9 +47,9 @@ def prepare_runtime(method, paths, runner=DEFAULT_RUNNER, reporter=NULL_REPORTER
     """
     missing = host.missing_commands(runner=runner)
     if missing:
-        raise MScriptError(f"缺少必要的依赖命令: {', '.join(missing)}, 请先运行 bash install_dependencies.sh")
+        raise MScriptError(tr('缺少必要的依赖命令: {v0}, 请先运行 bash install_dependencies.sh').format(v0=', '.join(missing)))
     bin_arch, level = host.detect_architecture()
-    reporter.info(f"CPU 架构: {bin_arch}, 指令集等级: {level}")
+    reporter.info(tr('CPU 架构: {bin_arch}, 指令集等级: {level}').format(bin_arch=bin_arch, level=level))
     if method == 'systemd':
         mihomo.install_binary(paths, bin_arch, level, runner=runner, reporter=reporter)
 
@@ -60,7 +62,7 @@ def start_service(method, paths, runner=DEFAULT_RUNNER, reporter=NULL_REPORTER, 
         write_compose_file(paths)
         start_docker_service(paths, runner, reporter)
     else:
-        raise MScriptError(f"未知的部署方式: {method}")
+        raise MScriptError(tr('未知的部署方式: {method}').format(method=method))
 
 
 # ============================= systemd =============================
@@ -79,7 +81,7 @@ def install_systemd_service(paths, runner=DEFAULT_RUNNER, reporter=NULL_REPORTER
     runner.run(["systemctl", "daemon-reload"], check=True)
     runner.run(["systemctl", "enable", "mihomo.service"], check=True)
     runner.run(["systemctl", "restart", "mihomo.service"], check=True, timeout=120)
-    reporter.success("mihomo 服务已启动")
+    reporter.success(tr('mihomo 服务已启动'))
     if settle_seconds:
         sleep(settle_seconds)
 
@@ -88,11 +90,11 @@ def remove_systemd_service(paths, runner=DEFAULT_RUNNER, reporter=NULL_REPORTER)
     """停用并删除 systemd 服务(切换到 Docker 部署时调用, 避免两者占用同一端口); 存在服务文件时返回 True"""
     if not paths.service_file.exists():
         return False
-    reporter.info("检测到 systemd 部署, 停用 mihomo 服务...")
+    reporter.info(tr('检测到 systemd 部署, 停用 mihomo 服务...'))
     try:
         runner.run(["systemctl", "disable", "--now", "mihomo"])
     except CommandError as e:
-        reporter.warn(f"停用 systemd 服务失败: {e}")
+        reporter.warn(tr('停用 systemd 服务失败: {e}').format(e=e))
     paths.service_file.unlink()
     try:
         runner.run(["systemctl", "daemon-reload"])
@@ -165,19 +167,19 @@ def start_docker_service(paths, runner=DEFAULT_RUNNER, reporter=NULL_REPORTER):
     remove_systemd_service(paths, runner, reporter)
     compose = compose_command(runner)
     if not compose:
-        raise CommandError("未找到 docker compose 或 docker-compose")
+        raise CommandError(tr('未找到 docker compose 或 docker-compose'))
     result = runner.run(compose + ["up", "-d", "--force-recreate"], cwd=str(paths.config_dir), timeout=300)
     if not result.ok:
-        raise CommandError(f"Docker compose 启动失败: {result.stderr.strip()}", result.args, result.returncode,
+        raise CommandError(tr('Docker compose 启动失败: {v0}').format(v0=result.stderr.strip()), result.args, result.returncode,
                            result.output)
-    reporter.success("Docker 容器已启动")
+    reporter.success(tr('Docker 容器已启动'))
 
 
 def remove_docker_deployment(paths, runner=DEFAULT_RUNNER, reporter=NULL_REPORTER):
     """移除 Docker 部署(切换到 systemd 部署时调用, 避免两者占用同一端口); 存在 compose 文件时返回 True"""
     if not paths.compose_file.exists():
         return False
-    reporter.info("检测到 Docker 部署, 移除 mihomo 容器...")
+    reporter.info(tr('检测到 Docker 部署, 移除 mihomo 容器...'))
     compose = compose_command(runner)
     try:
         if compose:
@@ -185,7 +187,7 @@ def remove_docker_deployment(paths, runner=DEFAULT_RUNNER, reporter=NULL_REPORTE
         else:
             runner.run(["docker", "rm", "-f", "mihomo"], timeout=60)
     except CommandError as e:
-        reporter.warn(f"移除容器失败: {e}")
+        reporter.warn(tr('移除容器失败: {e}').format(e=e))
     paths.compose_file.unlink()
     return True
 
@@ -193,13 +195,13 @@ def remove_docker_deployment(paths, runner=DEFAULT_RUNNER, reporter=NULL_REPORTE
 def install_docker(runner=DEFAULT_RUNNER, reporter=NULL_REPORTER, downloader=None):
     """用官方脚本安装 Docker 和 Docker Compose 插件"""
     downloader = downloader or net.download
-    reporter.step("安装 Docker")
+    reporter.step(tr('安装 Docker'))
     with tempfile.TemporaryDirectory(prefix="mscript-") as tmp:
         script = Path(tmp) / "get-docker.sh"
-        reporter.info("下载 Docker 安装脚本...")
+        reporter.info(tr('下载 Docker 安装脚本...'))
         downloader(DOCKER_INSTALL_URL, script, timeout=60)
-        reporter.info("执行安装(可能需要几分钟)...")
+        reporter.info(tr('执行安装(可能需要几分钟)...'))
         runner.run(["sh", str(script)], timeout=600, check=True)
     runner.run(["systemctl", "start", "docker"], check=True)
     runner.run(["systemctl", "enable", "docker"], check=True)
-    reporter.success("Docker 安装完成")
+    reporter.success(tr('Docker 安装完成'))

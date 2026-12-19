@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 from .errors import KeygenError
 
 ECH_BEGIN = "-----BEGIN ECH KEYS-----"
@@ -23,7 +25,7 @@ def parse_reality_keypair(output):
     """`generate reality-keypair` → (PrivateKey, PublicKey)"""
     private_key, public_key = _field(output, "PrivateKey"), _field(output, "PublicKey")
     if not private_key or not public_key:
-        raise KeygenError("无法解析密钥对")
+        raise KeygenError(tr('无法解析密钥对'))
     return private_key, public_key
 
 
@@ -40,7 +42,7 @@ def parse_ech_keypair(output):
             config = line.split(":", 1)[1].strip()
     start, stop = output.find(ECH_BEGIN), output.find(ECH_END)
     if not config or start < 0 or stop < start:
-        raise KeygenError("无法解析 ech-keypair 输出")
+        raise KeygenError(tr('无法解析 ech-keypair 输出'))
     return output[start:stop + len(ECH_END)], config
 
 
@@ -48,7 +50,7 @@ def parse_vless_x25519(output):
     """`generate vless-x25519` → (PrivateKey(服务端), Password(客户端))"""
     private_key, password = _field(output, "PrivateKey", False), _field(output, "Password", False)
     if not private_key or not password:
-        raise KeygenError("无法解析 X25519 密钥对")
+        raise KeygenError(tr('无法解析 X25519 密钥对'))
     return private_key, password
 
 
@@ -56,5 +58,5 @@ def parse_vless_mlkem768(output):
     """`generate vless-mlkem768` → (Seed(服务端), Client(客户端))"""
     seed, client = _field(output, "Seed", False), _field(output, "Client", False)
     if not seed or not client:
-        raise KeygenError("无法解析 ML-KEM-768 密钥对")
+        raise KeygenError(tr('无法解析 ML-KEM-768 密钥对'))
     return seed, client

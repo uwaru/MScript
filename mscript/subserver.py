@@ -7,6 +7,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 import argparse
 import os
 import socket
@@ -49,7 +51,7 @@ class SubscriptionServer(ThreadingHTTPServer):
         self.last_check = None
         self.reload(force=True)
         if self.config.server is None:
-            raise ConfigError("订阅配置中没有 server 部分")
+            raise ConfigError(tr('订阅配置中没有 server 部分'))
         port = port or self.config.server.port
         if bind is None and socket.has_ipv6:
             self.address_family = socket.AF_INET6
@@ -79,7 +81,7 @@ class SubscriptionServer(ThreadingHTTPServer):
                     self.config = subscription.load(self.config_file)
                     self.config_mtime = mtime
                 except ConfigError as e:
-                    self.log(f"读取订阅配置失败, 继续使用旧配置: {e}")
+                    self.log(tr('读取订阅配置失败, 继续使用旧配置: {e}').format(e=e))
                     if self.config is None:
                         raise
             server = self.config.server
@@ -94,7 +96,7 @@ class SubscriptionServer(ThreadingHTTPServer):
                     self.context = context
                     self.cert_mtimes = mtimes
                 except (OSError, ssl.SSLError) as e:
-                    self.log(f"加载证书失败: {e}")
+                    self.log(tr('加载证书失败: {e}').format(e=e))
                     if self.context is None:
                         raise
 
@@ -110,7 +112,7 @@ class SubscriptionServer(ThreadingHTTPServer):
     def handle_error(self, request, client_address):
         error = sys.exc_info()[1]
         if not isinstance(error, (ssl.SSLError, ConnectionError, TimeoutError, socket.timeout)):
-            self.log(f"处理请求出错: {error!r}")
+            self.log(tr('处理请求出错: {error!r}').format(error=error))
 
     @staticmethod
     def log(message):
@@ -157,18 +159,18 @@ class SubscriptionHandler(BaseHTTPRequestHandler):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="python -m mscript.subserver", description="MScript 订阅服务器")
-    parser.add_argument('--config', required=True, help="订阅配置文件(<mihomo 工作目录>/mscript/subscription.yaml)")
+    parser = argparse.ArgumentParser(prog="python -m mscript.subserver", description=tr('MScript 订阅服务器'))
+    parser.add_argument('--config', required=True, help=tr('订阅配置文件(<mihomo 工作目录>/mscript/subscription.yaml)'))
     args = parser.parse_args(argv)
     config_file = Path(args.config).resolve()
     config_dir = config_file.parent.parent
     try:
         server = SubscriptionServer(config_file, config_dir)
     except (ConfigError, OSError, ssl.SSLError) as e:
-        print(f"订阅服务器启动失败: {e}", file=sys.stderr)
+        print(tr('订阅服务器启动失败: {e}').format(e=e), file=sys.stderr)
         return 1
     host, port = server.server_address[:2]
-    server.log(f"订阅服务器已启动, 监听端口 {port}")
+    server.log(tr('订阅服务器已启动, 监听端口 {port}').format(port=port))
     try:
         server.serve_forever()
     except KeyboardInterrupt:

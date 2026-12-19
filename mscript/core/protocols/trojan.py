@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 from .. import forms, gen, security, transport as tp
 from ..share import build_uri
 from .base import ClientArtifacts, Protocol, credential_error
@@ -10,7 +12,7 @@ from .base import ClientArtifacts, Protocol, credential_error
 class Trojan(Protocol):
     key = 'trojan'
     name = 'Trojan'
-    description = 'Trojan 协议 - TLS/Reality/TLS 伪装, 可选 WS/gRPC 传输'
+    description = tr('Trojan 协议 - TLS/Reality/TLS 伪装, 可选 WS/gRPC 传输')
     listener_name = 'trojan-in-1'
     listener_type = 'trojan'
     security_modes = ('tls', 'reality', 'camouflage')
@@ -35,7 +37,7 @@ class Trojan(Protocol):
         return self.check(opts)
 
     def extra_fields(self):
-        return [forms.secret_field('password', '密码')]
+        return [forms.secret_field('password', tr('密码'))]
 
     def options_from_form(self, values, keys):
         sec = forms.build_security(self, values, keys)
@@ -45,7 +47,7 @@ class Trojan(Protocol):
                                  transport=transport, mux=mux, name=self.form_name(values))
 
     def _validate(self, opts):
-        error = credential_error(opts.get('password'), "密码")
+        error = credential_error(opts.get('password'), tr('密码'))
         return [error] if error else []
 
     def build_listener(self, opts):
@@ -102,14 +104,14 @@ class Trojan(Protocol):
 
         notes = [note for note in (security.self_signed_warning(sec) if not cdn else None, security.ech_note(sec),
                                    tp.cdn_note(transport)) if note]
-        return ClientArtifacts(f"Trojan ({mode_name} 模式)", [proxy], uris, notes=notes, firewall=('tcp',))
+        return ClientArtifacts(tr('Trojan ({mode_name} 模式)').format(mode_name=mode_name), [proxy], uris, notes=notes, firewall=('tcp',))
 
     def summary(self, opts):
         result = security.summary(opts['security'])
         result.update({
-            "传输层": tp.transport_summary(opts['transport']),
-            "多路复用": tp.mux_summary(opts['mux']),
-            "端口": opts['port'],
-            "密码": opts['password'],
+            tr('传输层'): tp.transport_summary(opts['transport']),
+            tr('多路复用'): tp.mux_summary(opts['mux']),
+            tr('端口'): opts['port'],
+            tr('密码'): opts['password'],
         })
         return result

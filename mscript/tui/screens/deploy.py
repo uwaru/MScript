@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 import asyncio
 import traceback
 
@@ -21,7 +23,7 @@ from ..visual import color_for, protocol_highlight, protocol_tags
 from ..widgets import FormView, header
 from .common import back_to_dashboard
 
-STEPS = ("选择协议", "填写配置", "确认", "部署")
+STEPS = (tr('选择协议'), tr('填写配置'), tr('确认'), tr('部署'))
 
 
 def protocol_card(protocol):
@@ -40,10 +42,10 @@ def protocol_card(protocol):
 
 
 class ProtocolPickerScreen(Screen):
-    SUB_TITLE = "部署节点"
+    SUB_TITLE = tr('部署节点')
     BINDINGS = [
-        Binding('escape', 'app.pop_screen', '返回'),
-        Binding('slash', 'search', '搜索', show=False),
+        Binding('escape', 'app.pop_screen', tr('返回')),
+        Binding('slash', 'search', tr('搜索'), show=False),
     ]
 
     def __init__(self, ctx):
@@ -53,7 +55,7 @@ class ProtocolPickerScreen(Screen):
     def compose(self):
         yield header()
         yield Stepper(STEPS, 0, id='stepper', classes='stepper')
-        yield Input(placeholder="输入关键字筛选协议, 如 udp、reality、cdn、vless …  ↓ 进入卡片, Enter 选择第一个",
+        yield Input(placeholder=tr('输入关键字筛选协议, 如 udp、reality、cdn、vless …  ↓ 进入卡片, Enter 选择第一个'),
                     id='search')
         with VerticalScroll(id='protocol-scroll'):
             yield CardGrid(*[Card(p.key, protocol_card(p), id=f"protocol-{p.key}", classes='card protocol-card',
@@ -63,7 +65,7 @@ class ProtocolPickerScreen(Screen):
         yield Footer()
 
     def on_mount(self):
-        self.query_one('#hint', Static).update("方向键选择 · Enter 或点击确认 · / 搜索")
+        self.query_one('#hint', Static).update(tr('方向键选择 · Enter 或点击确认 · / 搜索'))
         self.query_one('#protocols', CardGrid).focus_first()
 
     @property
@@ -76,8 +78,8 @@ class ProtocolPickerScreen(Screen):
     @on(Input.Changed, '#search')
     def _filter(self, event):
         count = self.grid.filter(event.value)
-        self.query_one('#hint', Static).update(f"找到 {count} 个协议" if event.value.strip() else
-                                                "方向键选择 · Enter 或点击确认 · / 搜索")
+        self.query_one('#hint', Static).update(tr('找到 {count} 个协议').format(count=count) if event.value.strip() else
+                                                tr('方向键选择 · Enter 或点击确认 · / 搜索'))
 
     @on(Input.Submitted, '#search')
     def _submit_search(self):
@@ -99,10 +101,10 @@ class ProtocolPickerScreen(Screen):
 
 
 class DeployFormScreen(Screen):
-    SUB_TITLE = "部署节点"
+    SUB_TITLE = tr('部署节点')
     BINDINGS = [
-        Binding('escape', 'app.pop_screen', '返回'),
-        Binding('ctrl+s', 'submit', '部署'),
+        Binding('escape', 'app.pop_screen', tr('返回')),
+        Binding('ctrl+s', 'submit', tr('部署')),
     ]
 
     def __init__(self, ctx, protocol, values=None):
@@ -130,13 +132,13 @@ class DeployFormScreen(Screen):
         title.append_text(protocol_tags(self.protocol))
         yield Static(title, classes='protocol-title')
         if self.error:
-            yield Static(Text(f"无法读取 config.yaml: {self.error}", style='red'))
+            yield Static(Text(tr('无法读取 config.yaml: {error}').format(error=self.error), style='red'))
         else:
             yield FormView(self.protocol.form_fields(), self.form_ctx, values=self.values, id='form')
         with Horizontal(classes='buttons'):
-            yield Static("Ctrl+S 部署 · Tab 切换输入项 · 带默认值的项可以不改", classes='hint button-hint')
-            yield Button("部署", variant='primary', id='submit', disabled=bool(self.error))
-            yield Button("返回", id='cancel')
+            yield Static(tr('Ctrl+S 部署 · Tab 切换输入项 · 带默认值的项可以不改'), classes='hint button-hint')
+            yield Button(tr('部署'), variant='primary', id='submit', disabled=bool(self.error))
+            yield Button(tr('返回'), id='cancel')
         yield Footer()
 
     @on(Button.Pressed, '#submit')
@@ -153,7 +155,7 @@ class DeployFormScreen(Screen):
         form = self.query_one(FormView)
         errors = form.validate_all()
         if errors:
-            self.notify(f"有 {len(errors)} 项需要修改", severity='error')
+            self.notify(tr('有 {v0} 项需要修改').format(v0=len(errors)), severity='error')
             return
         self.app.push_screen(DeployProgressScreen(self.ctx, self.protocol, form.visible_values()))
 
@@ -161,8 +163,8 @@ class DeployFormScreen(Screen):
 class DeployProgressScreen(Screen):
     """执行部署并显示进度; 失败时返回上一屏可以修改表单后重试"""
 
-    SUB_TITLE = "部署节点"
-    BINDINGS = [Binding('escape', 'back', '返回')]
+    SUB_TITLE = tr('部署节点')
+    BINDINGS = [Binding('escape', 'back', tr('返回'))]
 
     def __init__(self, ctx, protocol, values):
         super().__init__()
@@ -176,7 +178,7 @@ class DeployProgressScreen(Screen):
     def compose(self):
         yield header()
         yield Stepper(STEPS, 2, id='stepper', classes='stepper')
-        yield Static(Text.assemble(("正在准备部署 ", 'bold'), (self.protocol.name, 'bold #38BDF8'), " …"),
+        yield Static(Text.assemble((tr('正在准备部署 '), 'bold'), (self.protocol.name, 'bold #38BDF8'), " …"),
                      id='state', classes='panel')
         with Horizontal(id='progress-main'):
             with Vertical(id='steps-box'):
@@ -184,14 +186,14 @@ class DeployProgressScreen(Screen):
                 yield ProgressBar(id='download', show_eta=False)
             yield RichLog(id='log', wrap=True, markup=False)
         with Horizontal(classes='buttons'):
-            yield Button("查看节点", variant='primary', id='view', disabled=True)
-            yield Button("显示二维码", id='qr', disabled=True)
-            yield Button("返回", id='back', disabled=True)
+            yield Button(tr('查看节点'), variant='primary', id='view', disabled=True)
+            yield Button(tr('显示二维码'), id='qr', disabled=True)
+            yield Button(tr('返回'), id='back', disabled=True)
         yield Footer()
 
     def on_mount(self):
-        self.query_one('#steps-box').border_title = "步骤"
-        self.query_one('#log').border_title = "详细日志"
+        self.query_one('#steps-box').border_title = tr('步骤')
+        self.query_one('#log').border_title = tr('详细日志')
         self.query_one('#download').display = False
         self.run_deploy()
 
@@ -204,40 +206,39 @@ class DeployProgressScreen(Screen):
             method = self.values.get('method')
             if await asyncio.to_thread(workflow.needs_docker_install, method):
                 install = await self.app.push_screen_wait(ConfirmDialog(
-                    "未检测到 Docker",
-                    "选择了 Docker 部署, 但本机没有 Docker 或 Docker Compose。\n"
-                    "是否使用官方脚本 (https://get.docker.com) 安装 Docker?", "安装 Docker"))
+                    tr('未检测到 Docker'),
+                    tr('选择了 Docker 部署, 但本机没有 Docker 或 Docker Compose。\n是否使用官方脚本 (https://get.docker.com) 安装 Docker?'), tr('安装 Docker')))
                 if not install:
-                    self.finish(False, "已取消: 没有安装 Docker")
+                    self.finish(False, tr('已取消: 没有安装 Docker'))
                     return
                 await asyncio.to_thread(workflow.install_docker)
 
             prepared = await asyncio.to_thread(workflow.prepare, self.protocol, self.values)
             if not await self.app.push_screen_wait(DeployConfirmDialog(prepared)):
-                self.finish(False, "已取消, 没有修改任何配置")
+                self.finish(False, tr('已取消, 没有修改任何配置'))
                 return
             self.query_one('#stepper', Stepper).set_current(3)
 
             public_ip = await asyncio.to_thread(self.ctx.public_ip_lookup)
             if not public_ip:
                 public_ip = await self.app.push_screen_wait(InputDialog(
-                    "无法获取公网 IP", "请输入服务器的公网 IP 或域名(用于生成客户端配置):", placeholder="1.2.3.4"))
+                    tr('无法获取公网 IP'), tr('请输入服务器的公网 IP 或域名(用于生成客户端配置):'), placeholder="1.2.3.4"))
                 if not public_ip:
-                    self.finish(False, "已取消, 没有修改任何配置")
+                    self.finish(False, tr('已取消, 没有修改任何配置'))
                     return
-            reporter.info(f"服务器地址: {public_ip}")
+            reporter.info(tr('服务器地址: {public_ip}').format(public_ip=public_ip))
 
             self.result = await asyncio.to_thread(workflow.deploy, prepared, public_ip)
-            self.finish(True, f"部署完成: {self.protocol.name} · {self.result.listener['name']}")
+            self.finish(True, tr('部署完成: {name} · {v0}').format(name=self.protocol.name, v0=self.result.listener['name']))
         except MScriptError as e:
             reporter.error(str(e))
             if isinstance(e, CommandError) and e.output:
                 reporter.output(e.output)
-            self.finish(False, f"部署失败: {e}")
+            self.finish(False, tr('部署失败: {e}').format(e=e))
         except Exception as e:
-            reporter.error(f"意外错误: {e!r}")
+            reporter.error(tr('意外错误: {e!r}').format(e=e))
             reporter.output(traceback.format_exc())
-            self.finish(False, "部署失败, 详见上方日志")
+            self.finish(False, tr('部署失败, 详见上方日志'))
 
     def finish(self, succeeded, message):
         self.running = False
@@ -247,7 +248,7 @@ class DeployProgressScreen(Screen):
         if succeeded:
             stepper.set_current(len(STEPS))
             state = Text.assemble(("✓ ", 'bold #34D399'), (message, 'bold #34D399'),
-                                  ("\n点「查看节点」复制客户端配置, 或点「显示二维码」用手机扫码导入", '#94A3B8'))
+                                  (tr('\n点「查看节点」复制客户端配置, 或点「显示二维码」用手机扫码导入'), '#94A3B8'))
         else:
             stepper.set_current(stepper.current, failed=True)
             state = Text.assemble(("✗ ", 'bold #F87171'), (message, 'bold #F87171'))
@@ -256,7 +257,7 @@ class DeployProgressScreen(Screen):
         self.query_one('#qr', Button).disabled = not (succeeded and self.result and self.result.artifacts.uris)
         back = self.query_one('#back', Button)
         back.disabled = False
-        back.label = "返回首页" if succeeded else "返回修改"
+        back.label = tr('返回首页') if succeeded else tr('返回修改')
         if succeeded:
             self.query_one('#view', Button).focus()
             self.prompt_subscription()
@@ -268,10 +269,8 @@ class DeployProgressScreen(Screen):
                 from .export import ClientExportScreen
                 self.app.push_screen(ClientExportScreen(self.ctx, then_subscribe=True))
         self.app.push_screen(ConfirmDialog(
-            "生成客户端配置和订阅链接?",
-            "节点已经部署好。是否现在用所有节点生成完整的客户端配置(分流规则、DNS 等), "
-            "并创建订阅链接?\n客户端填写订阅链接即可一键导入, 以后重新生成配置时自动更新。\n\n"
-            "也可以稍后在首页按 b 或在「配置模块 → 订阅链接」中创建。", "生成并创建订阅"), answered)
+            tr('生成客户端配置和订阅链接?'),
+            tr('节点已经部署好。是否现在用所有节点生成完整的客户端配置(分流规则、DNS 等), 并创建订阅链接?\n客户端填写订阅链接即可一键导入, 以后重新生成配置时自动更新。\n\n也可以稍后在首页按 b 或在「配置模块 → 订阅链接」中创建。'), tr('生成并创建订阅')), answered)
 
     @on(Button.Pressed, '#qr')
     def _qr(self):
@@ -288,7 +287,7 @@ class DeployProgressScreen(Screen):
     @on(Button.Pressed, '#back')
     def action_back(self):
         if self.running:
-            self.notify("部署进行中, 请等待完成", severity='warning')
+            self.notify(tr('部署进行中, 请等待完成'), severity='warning')
         elif self.succeeded:
             back_to_dashboard(self.app)
         else:

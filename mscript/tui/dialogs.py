@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 from rich.text import Text
 from textual import on
 from textual.binding import Binding
@@ -17,12 +19,12 @@ class ConfirmDialog(ModalScreen):
     """确认对话框; 返回 True / False (y 确认, n / Esc 取消)"""
 
     BINDINGS = [
-        Binding('escape', 'cancel', '取消'),
-        Binding('y', 'confirm', '确认'),
-        Binding('n', 'cancel', '取消', show=False),
+        Binding('escape', 'cancel', tr('取消')),
+        Binding('y', 'confirm', tr('确认')),
+        Binding('n', 'cancel', tr('取消'), show=False),
     ]
 
-    def __init__(self, title, message, confirm_label="确定", danger=False):
+    def __init__(self, title, message, confirm_label=tr('确定'), danger=False):
         super().__init__()
         self.title_text = title
         self.message = message
@@ -35,7 +37,7 @@ class ConfirmDialog(ModalScreen):
             yield Static(self.message, markup=False, classes='dialog-body')
             with Horizontal(classes='buttons'):
                 yield Button(self.confirm_label, variant='error' if self.danger else 'primary', id='ok')
-                yield Button("取消", id='cancel')
+                yield Button(tr('取消'), id='cancel')
 
     @on(Button.Pressed)
     def _pressed(self, event):
@@ -55,7 +57,7 @@ class InputDialog(ModalScreen):
         check: check(文本) 返回错误说明或 None
     """
 
-    BINDINGS = [Binding('escape', 'cancel', '取消')]
+    BINDINGS = [Binding('escape', 'cancel', tr('取消'))]
 
     def __init__(self, title, message, value='', placeholder='', check=None):
         super().__init__()
@@ -72,8 +74,8 @@ class InputDialog(ModalScreen):
             yield Input(self.value, placeholder=self.placeholder, id='value')
             yield Static('', classes='form-error', id='error', markup=False)
             with Horizontal(classes='buttons'):
-                yield Button("确定", variant='primary', id='ok')
-                yield Button("取消", id='cancel')
+                yield Button(tr('确定'), variant='primary', id='ok')
+                yield Button(tr('取消'), id='cancel')
 
     def on_mount(self):
         self.query_one('#error').display = False
@@ -83,7 +85,7 @@ class InputDialog(ModalScreen):
     @on(Input.Submitted)
     def _submit(self):
         value = self.query_one('#value', Input).value.strip()
-        error = "不能为空" if not value else (self.check(value) if self.check else None)
+        error = tr('不能为空') if not value else (self.check(value) if self.check else None)
         if error:
             label = self.query_one('#error', Static)
             label.update(error)
@@ -99,7 +101,7 @@ class InputDialog(ModalScreen):
 class DeployConfirmDialog(ModalScreen):
     """部署前确认: 展示选项摘要和注意事项; 返回 True / False"""
 
-    BINDINGS = [Binding('escape', 'cancel', '取消')]
+    BINDINGS = [Binding('escape', 'cancel', tr('取消'))]
 
     def __init__(self, prepared):
         super().__init__()
@@ -109,14 +111,14 @@ class DeployConfirmDialog(ModalScreen):
         prepared = self.prepared
         method = "Docker" if prepared.method == 'docker' else "systemd"
         with Vertical(classes='dialog dialog-wide'):
-            yield Label(f"确认部署 {prepared.protocol.name} · {prepared.name} ({method})", classes='dialog-title')
+            yield Label(tr('确认部署 {name} · {name2} ({method})').format(name=prepared.protocol.name, name2=prepared.name, method=method), classes='dialog-title')
             with VerticalScroll(classes='dialog-scroll'):
                 yield Static(key_value_table(prepared.summary.items()))
                 for warning in prepared.warnings:
                     yield Static(Text(f"⚠ {warning}"), classes='warning')
             with Horizontal(classes='buttons'):
-                yield Button("确认部署", variant='primary', id='ok')
-                yield Button("取消", id='cancel')
+                yield Button(tr('确认部署'), variant='primary', id='ok')
+                yield Button(tr('取消'), id='cancel')
 
     @on(Button.Pressed)
     def _pressed(self, event):
@@ -129,7 +131,7 @@ class DeployConfirmDialog(ModalScreen):
 class UninstallDialog(ModalScreen):
     """卸载确认; 返回 {'remove_image': bool, 'domains': [...]}, 取消时返回 None"""
 
-    BINDINGS = [Binding('escape', 'cancel', '取消')]
+    BINDINGS = [Binding('escape', 'cancel', tr('取消'))]
     CONFIRM_WORD = "yes"
 
     def __init__(self, plan):
@@ -140,20 +142,20 @@ class UninstallDialog(ModalScreen):
         plan = self.plan
         others = [d for d in plan.acme_domains if d not in plan.mscript_domains]
         with Vertical(classes='dialog dialog-wide'):
-            yield Label("卸载 Mihomo", classes='dialog-title')
+            yield Label(tr('卸载 Mihomo'), classes='dialog-title')
             with VerticalScroll(classes='dialog-scroll'):
-                yield Static("将删除以下内容:\n" + "\n".join(f"  • {item}" for item in plan.items), markup=False)
+                yield Static(tr('将删除以下内容:\n') + "\n".join(f"  • {item}" for item in plan.items), markup=False)
                 if plan.has_docker:
-                    yield Toggle("同时删除 Mihomo Docker 镜像", id='remove-image')
+                    yield Toggle(tr('同时删除 Mihomo Docker 镜像'), id='remove-image')
                 for index, domain in enumerate(plan.mscript_domains):
-                    yield Toggle(f"从 acme.sh 移除证书 {domain}", value=True, id=f"cert-{index}")
+                    yield Toggle(tr('从 acme.sh 移除证书 {domain}').format(domain=domain), value=True, id=f"cert-{index}")
                 if others:
-                    yield Static(f"acme.sh 中的其它证书不会处理: {', '.join(others)}", markup=False, classes='hint')
-                yield Static(f"输入 {self.CONFIRM_WORD} 确认卸载:", markup=False)
+                    yield Static(tr('acme.sh 中的其它证书不会处理: {v0}').format(v0=', '.join(others)), markup=False, classes='hint')
+                yield Static(tr('输入 {CONFIRM_WORD} 确认卸载:').format(CONFIRM_WORD=self.CONFIRM_WORD), markup=False)
                 yield Input(placeholder=self.CONFIRM_WORD, id='confirm')
             with Horizontal(classes='buttons'):
-                yield Button("卸载", variant='error', id='ok', disabled=True)
-                yield Button("取消", id='cancel')
+                yield Button(tr('卸载'), variant='error', id='ok', disabled=True)
+                yield Button(tr('取消'), id='cancel')
 
     @on(Input.Changed, '#confirm')
     def _typed(self, event):
@@ -178,7 +180,7 @@ class ChoiceDialog(ModalScreen):
         choices: [(值, 说明), ...]
     """
 
-    BINDINGS = [Binding('escape', 'cancel', '取消')]
+    BINDINGS = [Binding('escape', 'cancel', tr('取消'))]
 
     def __init__(self, title, choices, message=''):
         super().__init__()
@@ -194,7 +196,7 @@ class ChoiceDialog(ModalScreen):
             yield OptionList(*[Option(label, id=str(index)) for index, (_, label) in enumerate(self.choices)],
                              id='choices')
             with Horizontal(classes='buttons'):
-                yield Button("取消", id='cancel')
+                yield Button(tr('取消'), id='cancel')
 
     def on_mount(self):
         self.query_one('#choices', OptionList).focus()
@@ -214,18 +216,18 @@ class ImportDialog(ModalScreen):
     返回 ('text', 内容) 或 ('url', 地址), 取消时返回 None
     """
 
-    BINDINGS = [Binding('escape', 'cancel', '取消')]
+    BINDINGS = [Binding('escape', 'cancel', tr('取消'))]
 
     def compose(self):
         with Vertical(classes='dialog dialog-wide'):
-            yield Label("导入出站代理", classes='dialog-title')
-            yield Static("粘贴分享链接(每行一个)、base64 编码的订阅内容或含 proxies 的 YAML:", classes='dialog-body')
+            yield Label(tr('导入出站代理'), classes='dialog-title')
+            yield Static(tr('粘贴分享链接(每行一个)、base64 编码的订阅内容或含 proxies 的 YAML:'), classes='dialog-body')
             yield TextArea('', id='paste', classes='paste')
-            yield Static("或者填写订阅地址(一次性导入; 需要自动更新的订阅请添加为代理集合):", classes='dialog-body')
+            yield Static(tr('或者填写订阅地址(一次性导入; 需要自动更新的订阅请添加为代理集合):'), classes='dialog-body')
             yield Input(placeholder="https://...", id='url')
             with Horizontal(classes='buttons'):
-                yield Button("导入", variant='primary', id='ok')
-                yield Button("取消", id='cancel')
+                yield Button(tr('导入'), variant='primary', id='ok')
+                yield Button(tr('取消'), id='cancel')
 
     def on_mount(self):
         self.query_one('#paste', TextArea).focus()
@@ -239,7 +241,7 @@ class ImportDialog(ModalScreen):
         elif text:
             self.dismiss(('text', text))
         else:
-            self.notify("请粘贴内容或填写订阅地址", severity='warning')
+            self.notify(tr('请粘贴内容或填写订阅地址'), severity='warning')
 
     @on(Button.Pressed, '#cancel')
     def action_cancel(self):
@@ -250,10 +252,10 @@ class QRDialog(ModalScreen):
     """分享链接的二维码; 多个链接时用 ← → 切换, c 复制当前链接"""
 
     BINDINGS = [
-        Binding('escape', 'close', '关闭'),
-        Binding('c', 'copy', '复制链接'),
-        Binding('left', 'switch(-1)', '上一个', show=False),
-        Binding('right', 'switch(1)', '下一个', show=False),
+        Binding('escape', 'close', tr('关闭')),
+        Binding('c', 'copy', tr('复制链接')),
+        Binding('left', 'switch(-1)', tr('上一个'), show=False),
+        Binding('right', 'switch(1)', tr('下一个'), show=False),
     ]
 
     def __init__(self, title, uris):
@@ -271,8 +273,8 @@ class QRDialog(ModalScreen):
             yield Static(self.uris[0], id='qr-uri', markup=False, classes='uri')
             yield Static('', id='qr-hint', classes='hint')
             with Horizontal(classes='buttons'):
-                yield Button("复制链接", variant='primary', id='copy')
-                yield Button("关闭", id='close')
+                yield Button(tr('复制链接'), variant='primary', id='copy')
+                yield Button(tr('关闭'), id='close')
 
     def on_mount(self):
         self.show()
@@ -282,9 +284,9 @@ class QRDialog(ModalScreen):
         uri = self.uris[self.index]
         self.query_one('#qr', Static).update(qr_text(uri))
         self.query_one('#qr-uri', Static).update(uri)
-        hint = "用手机客户端扫描二维码导入 · c 复制链接"
+        hint = tr('用手机客户端扫描二维码导入 · c 复制链接')
         if len(self.uris) > 1:
-            hint = f"第 {self.index + 1}/{len(self.uris)} 个 · ← → 切换 · " + hint
+            hint = tr('第 {v0}/{v1} 个 · ← → 切换 · ').format(v0=self.index + 1, v1=len(self.uris)) + hint
         self.query_one('#qr-hint', Static).update(hint)
 
     def action_switch(self, delta):
@@ -295,7 +297,7 @@ class QRDialog(ModalScreen):
     @on(Button.Pressed, '#copy')
     def action_copy(self):
         self.app.copy_to_clipboard(self.uris[self.index])
-        self.notify("已复制分享链接")
+        self.notify(tr('已复制分享链接'))
 
     @on(Button.Pressed, '#close')
     def action_close(self):
@@ -309,14 +311,15 @@ class HelpDialog(ModalScreen):
         rows: [(按键, 说明), ...]
     """
 
-    BINDINGS = [Binding('escape', 'close', '关闭'), Binding('question_mark', 'close', '关闭', show=False)]
+    BINDINGS = [Binding('escape', 'close', tr('关闭')), Binding('question_mark', 'close', tr('关闭'), show=False)]
     GLOBAL_KEYS = (
-        ("Ctrl+P", "命令面板: 搜索任意功能、协议、节点和配置模块"),
-        ("?", "显示这个帮助"),
-        ("Ctrl+T", "切换主题(配色会保存)"),
-        ("Esc", "返回上一页 / 关闭对话框"),
-        ("Tab", "在输入框、按钮之间移动"),
-        ("Ctrl+Q", "退出"),
+        ("Ctrl+P", tr('命令面板: 搜索任意功能、协议、节点和配置模块')),
+        ("?", tr('显示这个帮助')),
+        ("Ctrl+T", tr('切换主题(配色会保存)')),
+        ("F2", "Language / " + tr('切换语言')),
+        ("Esc", tr('返回上一页 / 关闭对话框')),
+        ("Tab", tr('在输入框、按钮之间移动')),
+        ("Ctrl+Q", tr('退出')),
     )
 
     def __init__(self, title, rows):
@@ -326,12 +329,12 @@ class HelpDialog(ModalScreen):
 
     def compose(self):
         with Vertical(classes='dialog dialog-wide'):
-            yield Label(f"快捷键 · {self.title_text}", classes='dialog-title', markup=False)
+            yield Label(tr('快捷键 · {title_text}').format(title_text=self.title_text), classes='dialog-title', markup=False)
             with VerticalScroll(classes='dialog-scroll'):
-                yield Static(self.table("当前页面", self.rows))
-                yield Static(self.table("任何页面", self.GLOBAL_KEYS))
+                yield Static(self.table(tr('当前页面'), self.rows))
+                yield Static(self.table(tr('任何页面'), self.GLOBAL_KEYS))
             with Horizontal(classes='buttons'):
-                yield Button("知道了", variant='primary', id='close')
+                yield Button(tr('知道了'), variant='primary', id='close')
 
     @staticmethod
     def table(title, rows):

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 from datetime import datetime
 
 from rich.syntax import Syntax
@@ -20,22 +22,22 @@ from ..widgets import header
 
 # (键, 名称, 说明)
 MODULES = (
-    ('wizard', "分流向导", "选择规则集合和出站, 一步生成 rule-providers 和 rules"),
-    ('overview', "分流总览", "图形化查看流量的去向: 规则 → 出站 → 代理"),
-    ('rules', "规则", "查看、新增、修改、排序所有规则"),
-    ('rule-providers', "规则集合", "预设 Geo / SukkaW 规则集, 或自定义"),
-    ('sub-rules', "子规则", "独立的规则组, 用 SUB-RULE 进入"),
-    ('proxies', "出站代理", "WARP、其它服务器等出站; 可从分享链接或订阅导入"),
-    ('proxy-groups', "代理组", "手动选择、自动测速、故障转移、负载均衡"),
-    ('proxy-providers', "代理集合", "订阅地址或文件中的一组代理"),
-    ('general', "常规设置", "运行模式、日志、IPv6、外部控制器"),
-    ('dns', "DNS", "fake-ip / redir-host 模板, 上游服务器"),
-    ('tun', "TUN", "虚拟网卡接管流量"),
-    ('sniffer', "嗅探", "从流量中识别域名"),
-    ('raw', "其它模块", "用 YAML 编辑任意顶层配置(hosts、tunnels 等)"),
-    ('subscription', "订阅链接", "把客户端配置变成 HTTPS 订阅链接和二维码, 可选 age 加密"),
-    ('export', "客户端配置", "用已部署的节点生成完整的客户端配置并导出"),
-    ('backups', "备份与撤销", "查看历史备份, 恢复到修改之前"),
+    ('wizard', tr('分流向导'), tr('选择规则集合和出站, 一步生成 rule-providers 和 rules')),
+    ('overview', tr('分流总览'), tr('图形化查看流量的去向: 规则 → 出站 → 代理')),
+    ('rules', tr('规则'), tr('查看、新增、修改、排序所有规则')),
+    ('rule-providers', tr('规则集合'), tr('预设 Geo / SukkaW 规则集, 或自定义')),
+    ('sub-rules', tr('子规则'), tr('独立的规则组, 用 SUB-RULE 进入')),
+    ('proxies', tr('出站代理'), tr('WARP、其它服务器等出站; 可从分享链接或订阅导入')),
+    ('proxy-groups', tr('代理组'), tr('手动选择、自动测速、故障转移、负载均衡')),
+    ('proxy-providers', tr('代理集合'), tr('订阅地址或文件中的一组代理')),
+    ('general', tr('常规设置'), tr('运行模式、日志、IPv6、外部控制器')),
+    ('dns', "DNS", tr('fake-ip / redir-host 模板, 上游服务器')),
+    ('tun', "TUN", tr('虚拟网卡接管流量')),
+    ('sniffer', tr('嗅探'), tr('从流量中识别域名')),
+    ('raw', tr('其它模块'), tr('用 YAML 编辑任意顶层配置(hosts、tunnels 等)')),
+    ('subscription', tr('订阅链接'), tr('把客户端配置变成 HTTPS 订阅链接和二维码, 可选 age 加密')),
+    ('export', tr('客户端配置'), tr('用已部署的节点生成完整的客户端配置并导出')),
+    ('backups', tr('备份与撤销'), tr('查看历史备份, 恢复到修改之前')),
 )
 MODULE_ICONS = {
     'wizard': "✦", 'overview': "◉", 'rules': "≣", 'rule-providers': "▤", 'sub-rules': "↳", 'proxies': "⇄",
@@ -43,10 +45,10 @@ MODULE_ICONS = {
     'raw': "{}", 'export': "⇩", 'backups': "↺", 'subscription': "⇪",
 }
 MODULE_SECTIONS = (
-    ("分流", ('wizard', 'overview', 'rules', 'rule-providers', 'sub-rules'), "#F472B6"),
-    ("出站", ('proxies', 'proxy-groups', 'proxy-providers'), "#38BDF8"),
-    ("基础设置", ('general', 'dns', 'tun', 'sniffer', 'raw'), "#A78BFA"),
-    ("工具", ('subscription', 'export', 'backups'), "#34D399"),
+    (tr('分流'), ('wizard', 'overview', 'rules', 'rule-providers', 'sub-rules'), "#F472B6"),
+    (tr('出站'), ('proxies', 'proxy-groups', 'proxy-providers'), "#38BDF8"),
+    (tr('基础设置'), ('general', 'dns', 'tun', 'sniffer', 'raw'), "#A78BFA"),
+    (tr('工具'), ('subscription', 'export', 'backups'), "#34D399"),
 )
 COUNTED = {'proxies', 'proxy-providers', 'proxy-groups', 'rule-providers', 'sub-rules'}
 MODULE_NAMES = {key: (name, description) for key, name, description in MODULES}
@@ -84,7 +86,7 @@ def module_screen(app, key):
     try:
         return screens[key]()
     except ConfigError as e:
-        app.notify(f"无法读取 config.yaml: {e}", severity='error')
+        app.notify(tr('无法读取 config.yaml: {e}').format(e=e), severity='error')
         return None
 
 
@@ -93,10 +95,10 @@ def open_apply(app):
     try:
         session = app.ctx.session()
     except ConfigError as e:
-        app.notify(f"无法读取 config.yaml: {e}", severity='error')
+        app.notify(tr('无法读取 config.yaml: {e}').format(e=e), severity='error')
         return
     if not session.dirty:
-        app.notify("草稿中没有未应用的修改", severity='warning')
+        app.notify(tr('草稿中没有未应用的修改'), severity='warning')
         return
     app.push_screen(ApplyScreen(app.ctx))
 
@@ -123,12 +125,12 @@ def module_card(key, count, color):
 
 
 class ConfigHubScreen(Screen):
-    SUB_TITLE = "配置模块"
+    SUB_TITLE = tr('配置模块')
     BINDINGS = [
-        Binding('escape', 'app.pop_screen', '返回'),
-        Binding('a', 'apply', '应用修改'),
-        Binding('x', 'discard', '放弃修改'),
-        Binding('b', 'backups', '备份与撤销'),
+        Binding('escape', 'app.pop_screen', tr('返回')),
+        Binding('a', 'apply', tr('应用修改')),
+        Binding('x', 'discard', tr('放弃修改')),
+        Binding('b', 'backups', tr('备份与撤销')),
     ]
 
     def __init__(self, ctx):
@@ -144,20 +146,19 @@ class ConfigHubScreen(Screen):
     def compose(self):
         yield header()
         if self.error:
-            yield Static(Text(f"无法读取 config.yaml: {self.error}", style='red'), classes='panel')
+            yield Static(Text(tr('无法读取 config.yaml: {error}').format(error=self.error), style='red'), classes='panel')
             yield Footer()
             return
         with Horizontal(id='draft-bar'):
             yield Static(id='draft')
-            yield Button("应用修改 (a)", variant='success', id='draft-apply')
-            yield Button("放弃 (x)", variant='error', id='draft-discard')
+            yield Button(tr('应用修改 (a)'), variant='success', id='draft-apply')
+            yield Button(tr('放弃 (x)'), variant='error', id='draft-discard')
         with VerticalScroll(id='modules'):
             for title, keys, color in MODULE_SECTIONS:
                 yield Static(Text(f"▍{title}", style=f"bold {color}"), classes='section-title')
                 yield CardGrid(*[Card(key, '', id=f"module-{key}", classes='card module-card') for key in keys],
                                card_width=36, card_height=5, classes='module-grid')
-        yield Static("修改先保存在草稿中; 按 a 预览差异、用 mihomo -t 校验后写入 config.yaml 并重新加载 · "
-                     "方向键选择模块, Enter 打开", classes='hint')
+        yield Static(tr('修改先保存在草稿中; 按 a 预览差异、用 mihomo -t 校验后写入 config.yaml 并重新加载 · 方向键选择模块, Enter 打开'), classes='hint')
         yield Footer()
 
     def on_mount(self):
@@ -189,11 +190,11 @@ class ConfigHubScreen(Screen):
         self.query_one('#draft-discard').display = dirty
         if dirty:
             added, removed = diff_stats(session.diff())
-            draft.update(Text.assemble(("● 草稿中有未应用的修改", 'bold #FBBF24'), "   ",
+            draft.update(Text.assemble((tr('● 草稿中有未应用的修改'), 'bold #FBBF24'), "   ",
                                        (f"+{added}", 'bold #34D399'), " ", (f"-{removed}", 'bold #F87171'),
-                                       " 行"))
+                                       tr(' 行')))
         else:
-            draft.update(Text.assemble(("○ 没有未应用的修改", 'bold #34D399'), "   ",
+            draft.update(Text.assemble((tr('○ 没有未应用的修改'), 'bold #34D399'), "   ",
                                        (str(self.ctx.paths.config_file), '#94A3B8')))
 
     @on(Card.Selected, '.module-grid Card')
@@ -217,7 +218,7 @@ class ConfigHubScreen(Screen):
 
     def action_discard(self):
         if self.session is None or not self.session.dirty:
-            self.notify("没有未应用的修改", severity='warning')
+            self.notify(tr('没有未应用的修改'), severity='warning')
             return
 
         def confirmed(ok):
@@ -227,18 +228,18 @@ class ConfigHubScreen(Screen):
                 except ConfigError as e:
                     self.notify(str(e), severity='error')
                 self.refresh_view()
-                self.notify("已放弃所有未应用的修改")
-        self.app.push_screen(ConfirmDialog("放弃修改", "放弃草稿中所有未应用的修改?", "放弃", danger=True), confirmed)
+                self.notify(tr('已放弃所有未应用的修改'))
+        self.app.push_screen(ConfirmDialog(tr('放弃修改'), tr('放弃草稿中所有未应用的修改?'), tr('放弃'), danger=True), confirmed)
 
     def action_backups(self):
         self.app.push_screen(BackupsScreen(self.ctx))
 
 
 class ApplyScreen(Screen):
-    SUB_TITLE = "应用修改"
-    """预览差异 → mihomo -t 校验 → 写入 → 重新加载"""
+    SUB_TITLE = tr('应用修改')
+    tr('预览差异 → mihomo -t 校验 → 写入 → 重新加载')
 
-    BINDINGS = [Binding('escape', 'app.pop_screen', '返回')]
+    BINDINGS = [Binding('escape', 'app.pop_screen', tr('返回'))]
 
     def __init__(self, ctx):
         super().__init__()
@@ -250,13 +251,13 @@ class ApplyScreen(Screen):
 
     def compose(self):
         yield header()
-        yield Static("应用修改", classes='screen-title')
+        yield Static(tr('应用修改'), classes='screen-title')
         with VerticalScroll(id='diff-box'):
             yield Static(diff_view(self.session.diff()), id='diff')
-        yield Static(Text("正在用 mihomo -t 校验修改后的配置…"), id='check', classes='panel')
+        yield Static(Text(tr('正在用 mihomo -t 校验修改后的配置…')), id='check', classes='panel')
         with Horizontal(classes='buttons'):
-            yield Button("写入并重新加载", variant='primary', id='apply', disabled=True)
-            yield Button("返回", id='back')
+            yield Button(tr('写入并重新加载'), variant='primary', id='apply', disabled=True)
+            yield Button(tr('返回'), id='back')
         yield Footer()
 
     def on_mount(self):
@@ -272,14 +273,14 @@ class ApplyScreen(Screen):
         label = self.query_one('#check', Static)
         button = self.query_one('#apply', Button)
         if result.ok is True:
-            label.update(Text.assemble(("✓ 校验通过", 'green'), "\n", result.output))
+            label.update(Text.assemble((tr('✓ 校验通过'), 'green'), "\n", result.output))
             button.disabled = False
         elif result.ok is None:
-            label.update(Text.assemble(("! 未校验: ", 'yellow'), result.output,
-                                       "\n写入后如果 mihomo 无法启动, 可以在「备份与撤销」中恢复"))
+            label.update(Text.assemble((tr('! 未校验: '), 'yellow'), result.output,
+                                       tr('\n写入后如果 mihomo 无法启动, 可以在「备份与撤销」中恢复')))
             button.disabled = False
         else:
-            label.update(Text.assemble(("✗ 校验失败, 请修改后重试:", 'red'), "\n", result.output))
+            label.update(Text.assemble((tr('✗ 校验失败, 请修改后重试:'), 'red'), "\n", result.output))
             button.disabled = True
 
     @on(Button.Pressed, '#back')
@@ -304,23 +305,23 @@ class ApplyScreen(Screen):
     def finish(self, backup, reload, error):
         label = self.query_one('#check', Static)
         if error:
-            label.update(Text(f"✗ 写入失败: {error}", style='red'))
+            label.update(Text(tr('✗ 写入失败: {error}').format(error=error), style='red'))
             return
         self.done = True
-        lines = [("✓ 已写入 config.yaml", 'green')]
+        lines = [(tr('✓ 已写入 config.yaml'), 'green')]
         if backup:
-            lines.append(f"\n原配置已备份到 {backup}")
+            lines.append(tr('\n原配置已备份到 {backup}').format(backup=backup))
         lines.append(("\n" + reload.message, 'green' if reload.ok else 'red'))
         label.update(Text.assemble(*lines))
-        self.query_one('#back', Button).label = "完成"
+        self.query_one('#back', Button).label = tr('完成')
         self.notify(reload.message, severity='information' if reload.ok else 'error')
 
 
 class BackupsScreen(Screen):
-    SUB_TITLE = "备份与撤销"
-    """历史备份: 查看与当前配置的差异, 恢复"""
+    SUB_TITLE = tr('备份与撤销')
+    tr('历史备份: 查看与当前配置的差异, 恢复')
 
-    BINDINGS = [Binding('escape', 'app.pop_screen', '返回')]
+    BINDINGS = [Binding('escape', 'app.pop_screen', tr('返回'))]
 
     def __init__(self, ctx):
         super().__init__()
@@ -329,14 +330,14 @@ class BackupsScreen(Screen):
 
     def compose(self):
         yield header()
-        yield Static("备份与撤销", classes='screen-title')
-        yield Static("每次写入 config.yaml(部署节点、应用修改、恢复备份)前都会备份; 选择一个备份查看差异并恢复",
+        yield Static(tr('备份与撤销'), classes='screen-title')
+        yield Static(tr('每次写入 config.yaml(部署节点、应用修改、恢复备份)前都会备份; 选择一个备份查看差异并恢复'),
                      classes='hint')
         yield DataTable(id='backups', cursor_type='row', zebra_stripes=True)
         yield Footer()
 
     def on_mount(self):
-        self.query_one('#backups', DataTable).add_columns("备份时间", "文件", "大小")
+        self.query_one('#backups', DataTable).add_columns(tr('备份时间'), tr('文件'), tr('大小'))
         self.load()
 
     def load(self):
@@ -345,9 +346,9 @@ class BackupsScreen(Screen):
         self.backups = self.session.profile.list_backups()
         for index, path in enumerate(self.backups):
             stamp = datetime.fromtimestamp(path.stat().st_mtime).strftime("%Y-%m-%d %H:%M:%S")
-            table.add_row(stamp, path.name, f"{path.stat().st_size} 字节", key=str(index))
+            table.add_row(stamp, path.name, tr('{st_size} 字节').format(st_size=path.stat().st_size), key=str(index))
         if not self.backups:
-            self.notify("还没有备份", severity='warning')
+            self.notify(tr('还没有备份'), severity='warning')
 
     @on(DataTable.RowSelected)
     def _selected(self, event):
@@ -355,8 +356,8 @@ class BackupsScreen(Screen):
 
 
 class BackupPreviewScreen(Screen):
-    SUB_TITLE = "备份与撤销"
-    BINDINGS = [Binding('escape', 'app.pop_screen', '返回')]
+    SUB_TITLE = tr('备份与撤销')
+    BINDINGS = [Binding('escape', 'app.pop_screen', tr('返回'))]
 
     def __init__(self, ctx, backup):
         super().__init__()
@@ -367,14 +368,14 @@ class BackupPreviewScreen(Screen):
     def compose(self):
         diff = apply.backup_diff(self.session, self.backup)
         yield header()
-        yield Static(f"恢复到 {self.backup.name}", classes='screen-title')
-        yield Static("下面是 当前配置 → 备份 的差异(恢复后配置会变成备份的内容)", classes='hint')
+        yield Static(tr('恢复到 {name}').format(name=self.backup.name), classes='screen-title')
+        yield Static(tr('下面是 当前配置 → 备份 的差异(恢复后配置会变成备份的内容)'), classes='hint')
         with VerticalScroll(id='diff-box'):
-            yield Static(diff_view(diff) if diff else Text("与当前配置相同"), id='diff')
+            yield Static(diff_view(diff) if diff else Text(tr('与当前配置相同')), id='diff')
         yield Static('', id='result', classes='panel')
         with Horizontal(classes='buttons'):
-            yield Button("恢复此备份", variant='error', id='restore', disabled=not diff)
-            yield Button("返回", id='back')
+            yield Button(tr('恢复此备份'), variant='error', id='restore', disabled=not diff)
+            yield Button(tr('返回'), id='back')
         yield Footer()
 
     def on_mount(self):
@@ -386,15 +387,15 @@ class BackupPreviewScreen(Screen):
 
     @on(Button.Pressed, '#restore')
     def _restore(self):
-        message = "用这个备份替换当前的 config.yaml 并重新加载服务?\n当前配置会先备份, 恢复操作也可以再撤销。"
+        message = tr('用这个备份替换当前的 config.yaml 并重新加载服务?\n当前配置会先备份, 恢复操作也可以再撤销。')
         if self.session.dirty:
-            message += "\n草稿中未应用的修改会被丢弃。"
+            message += tr('\n草稿中未应用的修改会被丢弃。')
 
         def confirmed(ok):
             if ok:
                 self.query_one('#restore', Button).disabled = True
                 self.run_restore()
-        self.app.push_screen(ConfirmDialog("恢复备份", message, "恢复", danger=True), confirmed)
+        self.app.push_screen(ConfirmDialog(tr('恢复备份'), message, tr('恢复'), danger=True), confirmed)
 
     @work(thread=True, exclusive=True, group='restore-backup')
     def run_restore(self):
@@ -410,7 +411,7 @@ class BackupPreviewScreen(Screen):
         result = self.query_one('#result', Static)
         result.display = True
         if error:
-            result.update(Text(f"✗ 恢复失败: {error}", style='red'))
+            result.update(Text(tr('✗ 恢复失败: {error}').format(error=error), style='red'))
             return
-        result.update(Text.assemble(("✓ 已恢复备份\n", 'green'), (reload.message, 'green' if reload.ok else 'red')))
-        self.notify("已恢复备份")
+        result.update(Text.assemble((tr('✓ 已恢复备份\n'), 'green'), (reload.message, 'green' if reload.ok else 'red')))
+        self.notify(tr('已恢复备份'))

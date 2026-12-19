@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 import base64
 from urllib.parse import quote
 
@@ -9,23 +11,23 @@ from .. import forms, gen, security, transport as tp, validators
 from .base import ClientArtifacts, Protocol
 
 CIPHERS = {
-    '2022-blake3-aes-128-gcm': '2022-blake3-aes-128-gcm (推荐,需要 16 字节密码)',
-    '2022-blake3-aes-256-gcm': '2022-blake3-aes-256-gcm (推荐,需要 32 字节密码)',
-    '2022-blake3-chacha20-poly1305': '2022-blake3-chacha20-poly1305 (推荐,需要 32 字节密码)',
-    'aes-128-gcm': 'aes-128-gcm (传统方法)',
-    'aes-256-gcm': 'aes-256-gcm (传统方法)',
-    'chacha20-ietf-poly1305': 'chacha20-ietf-poly1305 (传统方法)',
-    'xchacha20-ietf-poly1305': 'xchacha20-ietf-poly1305 (传统方法)',
+    '2022-blake3-aes-128-gcm': tr('2022-blake3-aes-128-gcm (推荐,需要 16 字节密码)'),
+    '2022-blake3-aes-256-gcm': tr('2022-blake3-aes-256-gcm (推荐,需要 32 字节密码)'),
+    '2022-blake3-chacha20-poly1305': tr('2022-blake3-chacha20-poly1305 (推荐,需要 32 字节密码)'),
+    'aes-128-gcm': tr('aes-128-gcm (传统方法)'),
+    'aes-256-gcm': tr('aes-256-gcm (传统方法)'),
+    'chacha20-ietf-poly1305': tr('chacha20-ietf-poly1305 (传统方法)'),
+    'xchacha20-ietf-poly1305': tr('xchacha20-ietf-poly1305 (传统方法)'),
 }
 
 # 传输层 / 插件
 PLUGIN_LABELS = {
-    'none': '直接传输 (无额外封装)',
-    'obfs': 'simple-obfs (HTTP/TLS 混淆)',
-    'shadow-tls': 'ShadowTLS v3 (TLS 伪装, 推荐)',
-    'jls': 'JLS (TLS 伪装)',
-    'restls': 'Restls (TLS 伪装)',
-    'kcp': 'KCP (UDP 加速)',
+    'none': tr('直接传输 (无额外封装)'),
+    'obfs': tr('simple-obfs (HTTP/TLS 混淆)'),
+    'shadow-tls': tr('ShadowTLS v3 (TLS 伪装, 推荐)'),
+    'jls': tr('JLS (TLS 伪装)'),
+    'restls': tr('Restls (TLS 伪装)'),
+    'kcp': tr('KCP (UDP 加速)'),
 }
 CAMOUFLAGE_PLUGINS = ('shadow-tls', 'jls', 'restls')
 
@@ -33,17 +35,17 @@ OBFS_MODES = ('http', 'tls')
 DEFAULT_OBFS_HOST = "bing.com"
 
 KCP_MODES = {
-    'fast3': 'fast3 (最快,适合高速网络)',
-    'fast2': 'fast2 (较快)',
-    'fast': 'fast  (快速,推荐)',
-    'normal': 'normal (正常)',
+    'fast3': tr('fast3 (最快,适合高速网络)'),
+    'fast2': tr('fast2 (较快)'),
+    'fast': tr('fast  (快速,推荐)'),
+    'normal': tr('normal (正常)'),
 }
 KCP_CRYPTS = {
-    'aes': 'aes     (推荐)',
+    'aes': tr('aes     (推荐)'),
     'aes-128': 'aes-128',
     'aes-192': 'aes-192',
     'salsa20': 'salsa20',
-    'none': 'none    (无加密,最快)',
+    'none': tr('none    (无加密,最快)'),
 }
 MAX_USERS = 100
 
@@ -137,7 +139,7 @@ def share_link(cipher, password, server, port, plugin, plugin_config, tag):
 class ShadowSocks(Protocol):
     key = 'shadowsocks'
     name = 'Shadowsocks'
-    description = 'Shadowsocks 协议 - 2022/传统加密, 多用户, obfs/ShadowTLS/JLS/Restls/KCP'
+    description = tr('Shadowsocks 协议 - 2022/传统加密, 多用户, obfs/ShadowTLS/JLS/Restls/KCP')
     listener_name = 'ss-in'
     listener_type = 'shadowsocks'
     supports_mux = True
@@ -213,27 +215,27 @@ class ShadowSocks(Protocol):
             return lambda values: values.get('plugin') in kinds
 
         return [
-            forms.Field('cipher', '加密方法', 'select', default='2022-blake3-aes-128-gcm', choices=list(CIPHERS.items())),
-            forms.Field('user_count', '用户数量', 'int', default=0,
+            forms.Field('cipher', tr('加密方法'), 'select', default='2022-blake3-aes-128-gcm', choices=list(CIPHERS.items())),
+            forms.Field('user_count', tr('用户数量'), 'int', default=0,
                         visible=lambda values: supports_multi_user(cipher(values)),
-                        help="0 表示单用户; 多用户时每个用户使用独立的密码",
+                        help=tr('0 表示单用户; 多用户时每个用户使用独立的密码'),
                         check=lambda v, values, ctx: validators.int_range_error(v, 0, MAX_USERS)),
-            forms.Field('password', '密码', placeholder=forms.RANDOM_PLACEHOLDER,
+            forms.Field('password', tr('密码'), placeholder=forms.RANDOM_PLACEHOLDER,
                         visible=lambda values: is_2022(cipher(values)) or user_count(values) == 0,
-                        help="2022 方法的密码是 base64 编码的密钥(aes-128 为 16 字节, 其它为 32 字节)",
+                        help=tr('2022 方法的密码是 base64 编码的密钥(aes-128 为 16 字节, 其它为 32 字节)'),
                         check=password_check),
-            forms.Field('plugin', '传输层', 'select', default='none', choices=list(PLUGIN_LABELS.items())),
-            forms.Field('obfs_mode', '混淆模式', 'select', default='http', choices=[(m, m) for m in OBFS_MODES],
+            forms.Field('plugin', tr('传输层'), 'select', default='none', choices=list(PLUGIN_LABELS.items())),
+            forms.Field('obfs_mode', tr('混淆模式'), 'select', default='http', choices=[(m, m) for m in OBFS_MODES],
                         visible=plugin_is('obfs')),
-            forms.Field('obfs_host', '混淆域名', default=DEFAULT_OBFS_HOST, required=True, visible=plugin_is('obfs')),
-            forms.Field('camouflage_target', '伪装网站', default=security.DEFAULT_CAMOUFLAGE_TARGET, required=True,
-                        visible=plugin_is(*CAMOUFLAGE_PLUGINS), help="支持 TLS 1.3 的 HTTPS 网站",
+            forms.Field('obfs_host', tr('混淆域名'), default=DEFAULT_OBFS_HOST, required=True, visible=plugin_is('obfs')),
+            forms.Field('camouflage_target', tr('伪装网站'), default=security.DEFAULT_CAMOUFLAGE_TARGET, required=True,
+                        visible=plugin_is(*CAMOUFLAGE_PLUGINS), help=tr('支持 TLS 1.3 的 HTTPS 网站'),
                         check=lambda v, values, ctx: forms.target_error(v)),
-            forms.Field('kcp_mode', 'KCP 模式', 'select', default='fast', choices=list(KCP_MODES.items()),
+            forms.Field('kcp_mode', tr('KCP 模式'), 'select', default='fast', choices=list(KCP_MODES.items()),
                         visible=plugin_is('kcp')),
-            forms.Field('kcp_crypt', 'KCP 加密', 'select', default='aes', choices=list(KCP_CRYPTS.items()),
+            forms.Field('kcp_crypt', tr('KCP 加密'), 'select', default='aes', choices=list(KCP_CRYPTS.items()),
                         visible=plugin_is('kcp')),
-            forms.Field('kcp_key', 'KCP 密钥', placeholder=forms.RANDOM_PLACEHOLDER, visible=plugin_is('kcp')),
+            forms.Field('kcp_key', tr('KCP 密钥'), placeholder=forms.RANDOM_PLACEHOLDER, visible=plugin_is('kcp')),
         ]
 
     def options_from_form(self, values, keys):
@@ -266,30 +268,30 @@ class ShadowSocks(Protocol):
         errors = []
         cipher = opts.get('cipher')
         if cipher not in CIPHERS:
-            return ["加密方法无效"]
+            return [tr('加密方法无效')]
         users = opts.get('users')
         if users and not supports_multi_user(cipher):
-            errors.append(f"{cipher} 不支持多用户")
+            errors.append(tr('{cipher} 不支持多用户').format(cipher=cipher))
         if users and len(users) > MAX_USERS:
-            errors.append(f"用户数量不能超过 {MAX_USERS}")
+            errors.append(tr('用户数量不能超过 {MAX_USERS}').format(MAX_USERS=MAX_USERS))
         if is_2022(cipher):
             error = validators.ss2022_password_error(opts.get('password') or '', gen.ss2022_psk_length(cipher))
             if error:
                 errors.append(error)
             for user, user_password in (users or {}).items():
                 if validators.ss2022_password_error(user_password, gen.ss2022_psk_length(cipher)):
-                    errors.append(f"用户 {user} 的密码必须是 {gen.ss2022_psk_length(cipher)} 字节数据的 base64 编码")
+                    errors.append(tr('用户 {user} 的密码必须是 {v0} 字节数据的 base64 编码').format(user=user, v0=gen.ss2022_psk_length(cipher)))
         elif not users and not opts.get('password'):
-            errors.append("密码不能为空")
+            errors.append(tr('密码不能为空'))
         plugin = opts.get('plugin')
         if plugin not in PLUGIN_LABELS:
-            errors.append("传输协议无效")
+            errors.append(tr('传输协议无效'))
         elif plugin != 'none' and not opts.get('plugin_config'):
-            errors.append("缺少插件配置")
+            errors.append(tr('缺少插件配置'))
         elif plugin == 'obfs' and opts['plugin_config'].get('mode') not in OBFS_MODES:
-            errors.append("混淆模式只能是 http 或 tls")
+            errors.append(tr('混淆模式只能是 http 或 tls'))
         if plugin == 'kcp' and opts.get('mux'):
-            errors.append("KCP 自带多路复用, 不能再启用 sing-mux")
+            errors.append(tr('KCP 自带多路复用, 不能再启用 sing-mux'))
         return errors
 
     def build_listener(self, opts):
@@ -350,27 +352,27 @@ class ShadowSocks(Protocol):
 
         notes = []
         if plugin == 'kcp':
-            notes.append("KCP 使用 UDP 协议, 可显著提升不稳定网络下的速度")
+            notes.append(tr('KCP 使用 UDP 协议, 可显著提升不稳定网络下的速度'))
         if plugin != 'none':
-            notes.append(f"确保客户端支持 {proxies[0].get('plugin')} 插件(mihomo 内核均已内置)")
+            notes.append(tr('确保客户端支持 {v0} 插件(mihomo 内核均已内置)').format(v0=proxies[0].get('plugin')))
             if not uris:
-                notes.append("该插件没有通用的分享链接格式, 请使用 YAML 配置")
+                notes.append(tr('该插件没有通用的分享链接格式, 请使用 YAML 配置'))
         return ClientArtifacts("Shadowsocks", proxies, uris, notes=notes, firewall=('tcp', 'udp'))
 
     def summary(self, opts):
         plugin, plugin_config = opts['plugin'], opts['plugin_config']
         result = {
-            "加密方法": opts['cipher'],
-            "端口": opts['port'],
-            "密码": opts['password'] if opts['password'] else "(多用户)",
-            "用户": ", ".join(opts['users']) if opts['users'] else "单用户",
-            "传输协议": PLUGIN_LABELS[plugin],
+            tr('加密方法'): opts['cipher'],
+            tr('端口'): opts['port'],
+            tr('密码'): opts['password'] if opts['password'] else tr('(多用户)'),
+            tr('用户'): ", ".join(opts['users']) if opts['users'] else tr('单用户'),
+            tr('传输协议'): PLUGIN_LABELS[plugin],
         }
         if plugin == 'obfs':
-            result["混淆"] = f"{plugin_config['mode']} ({plugin_config['host']})"
+            result[tr('混淆')] = f"{plugin_config['mode']} ({plugin_config['host']})"
         elif plugin in CAMOUFLAGE_PLUGINS:
-            result["伪装目标"] = plugin_config['dest']
+            result[tr('伪装目标')] = plugin_config['dest']
         elif plugin == 'kcp':
-            result.update({"KCP模式": plugin_config['mode'], "加密方式": plugin_config['crypt']})
-        result["多路复用"] = tp.mux_summary(opts['mux'])
+            result.update({tr('KCP模式'): plugin_config['mode'], tr('加密方式'): plugin_config['crypt']})
+        result[tr('多路复用')] = tp.mux_summary(opts['mux'])
         return result

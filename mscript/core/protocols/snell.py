@@ -2,26 +2,28 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 from .. import forms, gen, security, validators
 from .base import ClientArtifacts, Protocol
 
 VERSIONS = {
-    4: 'v4 (兼容性最好)',
+    4: tr('v4 (兼容性最好)'),
     5: 'v5',
-    6: 'v6 (最新, 不支持 http/tls 混淆)',
+    6: tr('v6 (最新, 不支持 http/tls 混淆)'),
 }
 V6_MODES = {
-    'default': 'default - 默认',
-    'unshaped': 'unshaped - 不做流量整形',
-    'unsafe-raw': 'unsafe-raw - 不加密的原始模式, 不推荐',
+    'default': tr('default - 默认'),
+    'unshaped': tr('unshaped - 不做流量整形'),
+    'unsafe-raw': tr('unsafe-raw - 不加密的原始模式, 不推荐'),
 }
 OBFS_LABELS = {
-    'none': '不混淆',
-    'http': 'http 混淆',
-    'tls': 'tls 混淆',
-    'shadow-tls': 'ShadowTLS v3 (TLS 伪装, 推荐)',
-    'jls': 'JLS (TLS 伪装)',
-    'restls': 'Restls (TLS 伪装)',
+    'none': tr('不混淆'),
+    'http': tr('http 混淆'),
+    'tls': tr('tls 混淆'),
+    'shadow-tls': tr('ShadowTLS v3 (TLS 伪装, 推荐)'),
+    'jls': tr('JLS (TLS 伪装)'),
+    'restls': tr('Restls (TLS 伪装)'),
 }
 CAMOUFLAGE_OBFS = ('shadow-tls', 'jls', 'restls')
 DEFAULT_OBFS_HOST = "bing.com"
@@ -65,7 +67,7 @@ def surge_line(opts, name, server):
 class Snell(Protocol):
     key = 'snell'
     name = 'Snell'
-    description = 'Snell 协议 - v4/v5/v6, 可选 http/tls 混淆或 ShadowTLS 伪装'
+    description = tr('Snell 协议 - v4/v5/v6, 可选 http/tls 混淆或 ShadowTLS 伪装')
     listener_name = 'snell-in-1'
     listener_type = 'snell'
 
@@ -100,18 +102,18 @@ class Snell(Protocol):
             return lambda values: values.get('obfs') in kinds
 
         return [
-            forms.Field('version', 'Snell 版本', 'select', default=4, choices=list(VERSIONS.items()),
-                        help="需与客户端一致"),
-            forms.Field('psk', 'PSK', placeholder=forms.RANDOM_PLACEHOLDER, help="v6 要求 12-255 字节",
+            forms.Field('version', tr('Snell 版本'), 'select', default=4, choices=list(VERSIONS.items()),
+                        help=tr('需与客户端一致')),
+            forms.Field('psk', 'PSK', placeholder=forms.RANDOM_PLACEHOLDER, help=tr('v6 要求 12-255 字节'),
                         check=lambda v, values, ctx: validators.snell_psk_error(v, version(values))),
-            forms.Field('v6_mode', 'v6 模式', 'select', default='default', choices=list(V6_MODES.items()),
-                        visible=lambda values: version(values) == 6, help="需与客户端一致"),
-            forms.Field('obfs', '混淆方式', 'select', default='none',
+            forms.Field('v6_mode', tr('v6 模式'), 'select', default='default', choices=list(V6_MODES.items()),
+                        visible=lambda values: version(values) == 6, help=tr('需与客户端一致')),
+            forms.Field('obfs', tr('混淆方式'), 'select', default='none',
                         choices=lambda values: [(k, OBFS_LABELS[k]) for k in obfs_choices(version(values))]),
-            forms.Field('obfs_host', '混淆域名', default=DEFAULT_OBFS_HOST, required=True,
+            forms.Field('obfs_host', tr('混淆域名'), default=DEFAULT_OBFS_HOST, required=True,
                         visible=obfs_is('http', 'tls')),
-            forms.Field('camouflage_target', '伪装网站', default=security.DEFAULT_CAMOUFLAGE_TARGET, required=True,
-                        visible=obfs_is(*CAMOUFLAGE_OBFS), help="支持 TLS 1.3 的 HTTPS 网站",
+            forms.Field('camouflage_target', tr('伪装网站'), default=security.DEFAULT_CAMOUFLAGE_TARGET, required=True,
+                        visible=obfs_is(*CAMOUFLAGE_OBFS), help=tr('支持 TLS 1.3 的 HTTPS 网站'),
                         check=lambda v, values, ctx: forms.target_error(v)),
         ]
 
@@ -132,17 +134,17 @@ class Snell(Protocol):
         errors = []
         version = opts.get('version')
         if version not in VERSIONS:
-            return ["Snell 版本只能是 4、5 或 6"]
+            return [tr('Snell 版本只能是 4、5 或 6')]
         error = validators.snell_psk_error(opts.get('psk') or '', version)
         if error:
             errors.append(error)
         if opts.get('mode') and opts['mode'] not in V6_MODES:
-            errors.append("v6 模式无效")
+            errors.append(tr('v6 模式无效'))
         obfs = opts.get('obfs')
         if obfs not in obfs_choices(version):
-            errors.append(f"Snell v{version} 不支持 {obfs} 混淆")
+            errors.append(tr('Snell v{version} 不支持 {obfs} 混淆').format(version=version, obfs=obfs))
         elif obfs != 'none' and not opts.get('obfs_config'):
-            errors.append("缺少混淆配置")
+            errors.append(tr('缺少混淆配置'))
         return errors
 
     def build_listener(self, opts):
@@ -188,20 +190,20 @@ class Snell(Protocol):
         surge = surge_line(opts, name, public_ip)
         if surge:
             extras['Surge'] = surge
-        notes = ["Snell 的 UDP 通过 TCP 隧道转发, 只需开放 TCP 端口"]
+        notes = [tr('Snell 的 UDP 通过 TCP 隧道转发, 只需开放 TCP 端口')]
         return ClientArtifacts("Snell", [proxy], extras=extras, notes=notes, firewall=('tcp',))
 
     def summary(self, opts):
         result = {
-            "版本": f"v{opts['version']}",
-            "端口": opts['port'],
+            tr('版本'): f"v{opts['version']}",
+            tr('端口'): opts['port'],
             "PSK": opts['psk'],
-            "混淆": OBFS_LABELS[opts['obfs']],
+            tr('混淆'): OBFS_LABELS[opts['obfs']],
         }
         if opts['mode']:
-            result["v6 模式"] = opts['mode']
+            result[tr('v6 模式')] = opts['mode']
         if opts['obfs'] in ('http', 'tls'):
-            result["混淆域名"] = opts['obfs_config']['host']
+            result[tr('混淆域名')] = opts['obfs_config']['host']
         elif opts['obfs_config']:
-            result["伪装目标"] = opts['obfs_config']['dest']
+            result[tr('伪装目标')] = opts['obfs_config']['dest']
         return result

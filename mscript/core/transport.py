@@ -6,19 +6,21 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 from . import gen
 
 TRANSPORT_LABELS = {
-    'tcp': 'TCP (直连)',
-    'ws': 'WebSocket (可套 CDN)',
-    'grpc': 'gRPC (可套 CDN)',
-    'xhttp': 'XHTTP (可套 CDN)',
+    'tcp': tr('TCP (直连)'),
+    'ws': tr('WebSocket (可套 CDN)'),
+    'grpc': tr('gRPC (可套 CDN)'),
+    'xhttp': tr('XHTTP (可套 CDN)'),
 }
 
 BBR_PROFILES = {
-    'standard': 'standard - 标准',
-    'conservative': 'conservative - 保守, 减少对其他流量的影响',
-    'aggressive': 'aggressive - 激进, 丢包线路上抢带宽',
+    'standard': tr('standard - 标准'),
+    'conservative': tr('conservative - 保守, 减少对其他流量的影响'),
+    'aggressive': tr('aggressive - 激进, 丢包线路上抢带宽'),
 }
 
 CONGESTION_CONTROLLERS = ('bbr', 'cubic', 'new_reno')
@@ -66,13 +68,13 @@ def with_cdn(transport, cdn):
 def transport_summary(transport):
     """传输层摘要"""
     if transport['type'] in ('ws', 'xhttp'):
-        text = f"{TRANSPORT_LABELS[transport['type']].split(' ')[0]} (路径 {transport['path']})"
+        text = tr('{v0} (路径 {v1})').format(v0=TRANSPORT_LABELS[transport['type']].split(' ')[0], v1=transport['path'])
     elif transport['type'] == 'grpc':
-        text = f"gRPC (服务名 {transport['service_name']})"
+        text = tr('gRPC (服务名 {v0})').format(v0=transport['service_name'])
     else:
         return "TCP"
     cdn = cdn_domain(transport)
-    return f"{text}, 经过 CDN {cdn}" if cdn else text
+    return tr('{text}, 经过 CDN {cdn}').format(text=text, cdn=cdn) if cdn else text
 
 
 def transport_listener_fields(transport):
@@ -126,10 +128,8 @@ def cdn_note(transport):
         return None
     cdn = cdn_domain(transport)
     if cdn:
-        return (f"客户端经过 CDN 域名 {cdn} 连接: 请在 CDN 中为该域名开启代理(Cloudflare 的橙色云朵)"
-                f"和 {TRANSPORT_LABELS[transport['type']].split(' ')[0]} 支持, 回源到本机这个端口"
-                f"(端口需要是 CDN 支持回源的端口)")
-    return "客户端直连服务器 IP; 需要经过 CDN 时在节点详情中按 n 填写 CDN 域名"
+        return (tr('客户端经过 CDN 域名 {cdn} 连接: 请在 CDN 中为该域名开启代理(Cloudflare 的橙色云朵)和 {v0} 支持, 回源到本机这个端口(端口需要是 CDN 支持回源的端口)').format(cdn=cdn, v0=TRANSPORT_LABELS[transport['type']].split(' ')[0]))
+    return tr('客户端直连服务器 IP; 需要经过 CDN 时在节点详情中按 n 填写 CDN 域名')
 
 
 # ============================= 多路复用 =============================
@@ -147,10 +147,10 @@ def make_mux(enabled=True, brutal_up=None, brutal_down=None):
 def mux_summary(mux):
     """多路复用摘要"""
     if not mux:
-        return "未启用"
+        return tr('未启用')
     if mux['brutal']:
-        return f"已启用 (TCP Brutal 上行 {mux['brutal']['up']} / 下行 {mux['brutal']['down']} Mbps)"
-    return "已启用"
+        return tr('已启用 (TCP Brutal 上行 {v0} / 下行 {v1} Mbps)').format(v0=mux['brutal']['up'], v1=mux['brutal']['down'])
+    return tr('已启用')
 
 
 def mux_listener_fields(mux):

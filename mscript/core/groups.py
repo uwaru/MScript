@@ -2,19 +2,21 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 from .forms import Field, optional_int, parse_list, text
 from .rules import BUILTIN_TARGETS
 
 GROUP_TYPES = (
-    ('select', 'select 手动选择'),
-    ('url-test', 'url-test 自动选择延迟最低'),
-    ('fallback', 'fallback 故障转移(按顺序选第一个可用的)'),
-    ('load-balance', 'load-balance 负载均衡'),
+    ('select', tr('select 手动选择')),
+    ('url-test', tr('url-test 自动选择延迟最低')),
+    ('fallback', tr('fallback 故障转移(按顺序选第一个可用的)')),
+    ('load-balance', tr('load-balance 负载均衡')),
 )
 STRATEGIES = (
-    ('consistent-hashing', 'consistent-hashing 同一目标走同一节点'),
-    ('round-robin', 'round-robin 轮询'),
-    ('sticky-sessions', 'sticky-sessions 同一来源和目标走同一节点'),
+    ('consistent-hashing', tr('consistent-hashing 同一目标走同一节点')),
+    ('round-robin', tr('round-robin 轮询')),
+    ('sticky-sessions', tr('sticky-sessions 同一来源和目标走同一节点')),
 )
 TEST_URL = "https://www.gstatic.com/generate_204"
 TEST_INTERVAL = 300
@@ -54,13 +56,13 @@ def make_group(name, group_type='select', proxies=(), use=(), include_all=False,
 def name_error(name, taken, current=None):
     """代理组名称: 不能与代理、其它代理组或内置出站同名"""
     if not name:
-        return "名称不能为空"
+        return tr('名称不能为空')
     if name in BUILTIN_TARGETS or name == 'GLOBAL':
-        return f"{name} 是内置出站, 不能作为代理组名称"
+        return tr('{name} 是内置出站, 不能作为代理组名称').format(name=name)
     if name != current and name in taken:
-        return f"名称 {name} 已被代理或代理组使用"
+        return tr('名称 {name} 已被代理或代理组使用').format(name=name)
     if ',' in name:
-        return "名称中不能有逗号(规则用逗号分隔)"
+        return tr('名称中不能有逗号(规则用逗号分隔)')
     return None
 
 
@@ -77,30 +79,30 @@ def form_fields(taken, member_choices, provider_choices, current=None):
 
     def members_check(value, values, ctx):
         if not value and not values.get('use') and not values.get('include_all'):
-            return "至少选择一个成员、代理集合, 或勾选包含所有代理"
+            return tr('至少选择一个成员、代理集合, 或勾选包含所有代理')
         if current and current in (value or []):
-            return "代理组不能包含自己"
+            return tr('代理组不能包含自己')
         return None
 
     return [
-        Field('name', "名称", required=True, section="代理组",
+        Field('name', tr('名称'), required=True, section=tr('代理组'),
               check=lambda value, v, ctx: name_error(value, taken, current)),
-        Field('type', "类型", 'select', default='select', choices=GROUP_TYPES, section="代理组"),
-        Field('proxies', "成员", 'multi', choices=member_choices, section="代理组", check=members_check,
-              help="空格选择/取消; 按选择的先后排序"),
-        Field('use', "代理集合", 'multi', choices=provider_choices, section="代理组",
+        Field('type', tr('类型'), 'select', default='select', choices=GROUP_TYPES, section=tr('代理组')),
+        Field('proxies', tr('成员'), 'multi', choices=member_choices, section=tr('代理组'), check=members_check,
+              help=tr('空格选择/取消; 按选择的先后排序')),
+        Field('use', tr('代理集合'), 'multi', choices=provider_choices, section=tr('代理组'),
               visible=lambda v: bool(provider_choices)),
-        Field('include_all', "包含所有代理和代理集合", 'bool', section="代理组"),
-        Field('filter', "筛选节点(正则)", section="代理组", help="只对代理集合和「包含所有」生效, 如 (?i)港|hk"),
-        Field('exclude_filter', "排除节点(正则)", section="代理组"),
-        Field('url', "测速地址", default=TEST_URL, section="测速", visible=tested),
-        Field('interval', "测速间隔(秒)", 'int', default=TEST_INTERVAL, section="测速", visible=tested),
-        Field('tolerance', "容差(毫秒)", 'int', default=None, optional=True, section="测速",
-              visible=lambda v: v.get('type') == 'url-test', help="延迟差小于容差时不切换节点"),
-        Field('strategy', "负载均衡策略", 'select', default='consistent-hashing', choices=STRATEGIES,
-              section="测速", visible=lambda v: v.get('type') == 'load-balance'),
-        Field('lazy', "未使用时不测速(lazy)", 'bool', default=True, section="测速", visible=tested),
-        Field('hidden', "在面板中隐藏", 'bool', section="其它"),
+        Field('include_all', tr('包含所有代理和代理集合'), 'bool', section=tr('代理组')),
+        Field('filter', tr('筛选节点(正则)'), section=tr('代理组'), help=tr('只对代理集合和「包含所有」生效, 如 (?i)港|hk')),
+        Field('exclude_filter', tr('排除节点(正则)'), section=tr('代理组')),
+        Field('url', tr('测速地址'), default=TEST_URL, section=tr('测速'), visible=tested),
+        Field('interval', tr('测速间隔(秒)'), 'int', default=TEST_INTERVAL, section=tr('测速'), visible=tested),
+        Field('tolerance', tr('容差(毫秒)'), 'int', default=None, optional=True, section=tr('测速'),
+              visible=lambda v: v.get('type') == 'url-test', help=tr('延迟差小于容差时不切换节点')),
+        Field('strategy', tr('负载均衡策略'), 'select', default='consistent-hashing', choices=STRATEGIES,
+              section=tr('测速'), visible=lambda v: v.get('type') == 'load-balance'),
+        Field('lazy', tr('未使用时不测速(lazy)'), 'bool', default=True, section=tr('测速'), visible=tested),
+        Field('hidden', tr('在面板中隐藏'), 'bool', section=tr('其它')),
     ]
 
 
@@ -146,15 +148,15 @@ def group_from(values, base=None):
 def describe(group):
     """表格中显示的成员说明"""
     parts = list(group.get('proxies') or [])
-    parts += [f"[集合] {name}" for name in group.get('use') or []]
+    parts += [tr('[集合] {name}').format(name=name) for name in group.get('use') or []]
     if group.get('include-all') or group.get('include-all-proxies'):
-        parts.append("[所有代理]")
+        parts.append(tr('[所有代理]'))
     return ", ".join(str(p) for p in parts)
 
 
 def member_choices(proxy_names, group_names, exclude=None):
     """代理组成员的可选项: 代理组、代理、内置出站"""
-    choices = [(name, f"[组] {name}") for name in group_names if name != exclude]
+    choices = [(name, tr('[组] {name}').format(name=name)) for name in group_names if name != exclude]
     choices += [(name, name) for name in proxy_names]
     choices += [(name, name) for name in GROUP_MEMBERS]
     return choices

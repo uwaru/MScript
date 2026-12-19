@@ -7,19 +7,21 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 from .. import forms, gen, security, transport as tp, validators
 from .base import ClientArtifacts, Protocol, credential_error
 
 KEX = "mlkem768x25519plus"
 ENCRYPTION_MODES = {
-    'native': 'native  - 原始外观',
-    'xorpub': 'xorpub  - 只 XOR 公钥 (默认)',
-    'random': 'random  - 全随机数',
+    'native': tr('native  - 原始外观'),
+    'xorpub': tr('xorpub  - 只 XOR 公钥 (默认)'),
+    'random': tr('random  - 全随机数'),
 }
 DEFAULT_ENCRYPTION_MODE = 'xorpub'
 RTT_MODES = {
-    '0rtt': '0rtt - 启用 0-RTT',
-    '1rtt': '1rtt - 启用 1-RTT',
+    '0rtt': tr('0rtt - 启用 0-RTT'),
+    '1rtt': tr('1rtt - 启用 1-RTT'),
 }
 DEFAULT_RTT_MODE = '1rtt'
 DEFAULT_TICKET_TIME = '0s'  # 0s 禁用 0-RTT; 自定义时为 300s-600s
@@ -37,7 +39,7 @@ def build_strings(encryption_mode, ticket_time, rtt_mode, padding, x25519_privat
 class VlessEncryption(Protocol):
     key = 'vless-encryption'
     name = 'VLESS Encryption'
-    description = 'VLESS Encryption - 后量子安全加密协议'
+    description = tr('VLESS Encryption - 后量子安全加密协议')
     listener_name = 'vless-encryption-in-1'
     listener_type = 'vless'
     # 不使用 TLS, 传输层可放在 CDN/反代之后
@@ -83,16 +85,15 @@ class VlessEncryption(Protocol):
 
     def extra_fields(self):
         return [
-            forms.Field('encryption_mode', '加密方式', 'select', default=DEFAULT_ENCRYPTION_MODE,
+            forms.Field('encryption_mode', tr('加密方式'), 'select', default=DEFAULT_ENCRYPTION_MODE,
                         choices=list(ENCRYPTION_MODES.items())),
-            forms.Field('ticket_time', '服务端票据时间', default=DEFAULT_TICKET_TIME, required=True,
-                        help="0s 禁用 0-RTT; 启用时填 300s-600s",
+            forms.Field('ticket_time', tr('服务端票据时间'), default=DEFAULT_TICKET_TIME, required=True,
+                        help=tr('0s 禁用 0-RTT; 启用时填 300s-600s'),
                         check=lambda v, values, ctx: validators.ticket_time_error(v)),
-            forms.Field('rtt_mode', '客户端 RTT 模式', 'select', default=DEFAULT_RTT_MODE,
+            forms.Field('rtt_mode', tr('客户端 RTT 模式'), 'select', default=DEFAULT_RTT_MODE,
                         choices=list(RTT_MODES.items())),
             forms.Field('padding', 'Padding', default=DEFAULT_PADDING, required=True,
-                        help="padding 与 delay 块交替, 用 . 连接, 每块格式 probability-min-max; "
-                             "第一块必须是 100% 概率且最小长度 >= 35",
+                        help=tr('padding 与 delay 块交替, 用 . 连接, 每块格式 probability-min-max; 第一块必须是 100% 概率且最小长度 >= 35'),
                         check=lambda v, values, ctx: validators.padding_chain_error(v)),
             forms.secret_field('uuid', 'UUID'),
         ]
@@ -113,9 +114,9 @@ class VlessEncryption(Protocol):
     def _validate(self, opts):
         errors = []
         if opts.get('encryption_mode') not in ENCRYPTION_MODES:
-            errors.append("加密方式无效")
+            errors.append(tr('加密方式无效'))
         if opts.get('rtt_mode') not in RTT_MODES:
-            errors.append("RTT 模式无效")
+            errors.append(tr('RTT 模式无效'))
         for check, value in ((validators.ticket_time_error, opts.get('ticket_time') or ''),
                              (validators.padding_chain_error, opts.get('padding_config') or '')):
             error = check(value)
@@ -161,21 +162,21 @@ class VlessEncryption(Protocol):
             **tp.mux_client_fields(opts['mux']),
         }
         notes = [note for note in (tp.cdn_note(opts['transport']),) if note]
-        notes.append("VLESS Encryption 不使用 TLS, 加密完全依赖协议自身的混合量子密钥交换")
+        notes.append(tr('VLESS Encryption 不使用 TLS, 加密完全依赖协议自身的混合量子密钥交换'))
         return ClientArtifacts("VLESS Encryption", [proxy], notes=notes, firewall=('tcp',))
 
     def summary(self, opts):
         return {
-            "加密方式": opts['encryption_mode'],
-            "服务端票据时间": opts['ticket_time'] or '(未设置)',
-            "客户端 RTT 模式": opts['rtt_mode'] or '(未设置)',
+            tr('加密方式'): opts['encryption_mode'],
+            tr('服务端票据时间'): opts['ticket_time'] or tr('(未设置)'),
+            tr('客户端 RTT 模式'): opts['rtt_mode'] or tr('(未设置)'),
             "Padding": opts['padding_config'],
             "X25519 PrivateKey": opts['x25519_private'],
             "X25519 Password": opts['x25519_password'],
             "ML-KEM-768 Seed": opts['mlkem768_seed'],
             "ML-KEM-768 Client": opts['mlkem768_client'],
-            "传输层": tp.transport_summary(opts['transport']),
-            "多路复用": tp.mux_summary(opts['mux']),
-            "端口": opts['port'],
+            tr('传输层'): tp.transport_summary(opts['transport']),
+            tr('多路复用'): tp.mux_summary(opts['mux']),
+            tr('端口'): opts['port'],
             "UUID": opts['uuid'],
         }

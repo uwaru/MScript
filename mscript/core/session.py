@@ -11,6 +11,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 import copy
 import difflib
 from pathlib import Path
@@ -80,7 +82,7 @@ class ConfigSession:
         """磁盘文件 → 草稿的差异(unified diff), 没有差异时为空字符串"""
         before = self.file_text.splitlines(keepends=True)
         after = self.candidate_text().splitlines(keepends=True)
-        return ''.join(difflib.unified_diff(before, after, 'config.yaml', 'config.yaml (修改后)', n=context))
+        return ''.join(difflib.unified_diff(before, after, 'config.yaml', tr('config.yaml (修改后)'), n=context))
 
     def disk_changed(self):
         """config.yaml 在打开草稿之后是否被修改过"""
@@ -298,8 +300,8 @@ class ConfigSession:
             dropped = [line for line in lines if predicate(line)]
             if not dropped:
                 continue
-            where = "规则" if sub is None else f"子规则 {sub}"
-            notes += [f"{where}: 删除 {line}" for line in dropped]
+            where = tr('规则') if sub is None else tr('子规则 {sub}').format(sub=sub)
+            notes += [tr('{where}: 删除 {line}').format(where=where, line=line) for line in dropped]
             if apply:
                 self.set_rules([line for line in lines if not predicate(line)], sub)
         return notes
@@ -311,30 +313,30 @@ class ConfigSession:
                 members = group.get('proxies')
                 if not isinstance(members, list) or name not in members:
                     continue
-                notes.append(f"代理组 {group_name}: 移除成员 {name}")
+                notes.append(tr('代理组 {group_name}: 移除成员 {name}').format(group_name=group_name, name=name))
                 if apply:
                     for index in reversed([i for i, m in enumerate(members) if m == name]):
                         del members[index]
                     if not members and not group.get('use') and not group.get('include-all'):
                         members.append('DIRECT')
-                        notes.append(f"代理组 {group_name} 没有成员了, 已加入 DIRECT")
+                        notes.append(tr('代理组 {group_name} 没有成员了, 已加入 DIRECT').format(group_name=group_name))
             notes += self._drop_rules(lambda line: rule_lib.references_target(line, name), apply)
             for provider_kind in ('proxy-providers', 'rule-providers'):
                 for provider_name, entry in self.items(provider_kind):
                     if isinstance(entry, dict) and entry.get('proxy') == name:
-                        notes.append(f"{provider_kind} {provider_name}: 不再通过 {name} 下载")
+                        notes.append(tr('{provider_kind} {provider_name}: 不再通过 {name} 下载').format(provider_kind=provider_kind, provider_name=provider_name, name=name))
                         if apply:
                             del entry['proxy']
             for proxy_name, proxy in self.items('proxies'):
                 if proxy.get('dialer-proxy') == name:
-                    notes.append(f"代理 {proxy_name}: 移除 dialer-proxy")
+                    notes.append(tr('代理 {proxy_name}: 移除 dialer-proxy').format(proxy_name=proxy_name))
                     if apply:
                         del proxy['dialer-proxy']
         elif kind == 'proxy-providers':
             for group_name, group in self.items('proxy-groups'):
                 use = group.get('use')
                 if isinstance(use, list) and name in use:
-                    notes.append(f"代理组 {group_name}: 不再使用代理集合 {name}")
+                    notes.append(tr('代理组 {group_name}: 不再使用代理集合 {name}').format(group_name=group_name, name=name))
                     if apply:
                         for index in reversed([i for i, m in enumerate(use) if m == name]):
                             del use[index]
@@ -342,7 +344,7 @@ class ConfigSession:
                             del group['use']
                         if not group.get('proxies') and not group.get('use') and not group.get('include-all'):
                             group['proxies'] = CommentedSeq(['DIRECT'])
-                            notes.append(f"代理组 {group_name} 没有成员了, 已加入 DIRECT")
+                            notes.append(tr('代理组 {group_name} 没有成员了, 已加入 DIRECT').format(group_name=group_name))
         elif kind == 'rule-providers':
             notes += self._drop_rules(lambda line: rule_lib.references_rule_set(line, name), apply)
         elif kind == 'sub-rules':

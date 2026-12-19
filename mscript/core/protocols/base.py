@@ -13,6 +13,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 from dataclasses import dataclass, field
 
 from .. import forms, validators
@@ -157,28 +159,28 @@ class Protocol:
         sec = opts.get('security')
         if self.security_modes:
             if not sec or sec.get('mode') not in self.security_modes:
-                errors.append(f"{self.name} 不支持该安全模式")
+                errors.append(tr('{name} 不支持该安全模式').format(name=self.name))
             elif sec['mode'] == 'tls':
                 errors.extend(_tls_errors(sec))
         transport = opts.get('transport')
         if isinstance(transport, dict):  # Mieru 的 transport 是 'TCP'/'UDP' 字符串, 不在这里检查
             mode = sec.get('mode') if sec else None
             if transport.get('type') not in self.transport_choices(mode):
-                errors.append(f"{self.name} 在当前安全模式下不支持 {transport.get('type')} 传输层")
+                errors.append(tr('{name} 在当前安全模式下不支持 {v0} 传输层').format(name=self.name, v0=transport.get('type')))
             cdn = transport.get('cdn')
             if cdn:
                 if transport.get('type') not in ('ws', 'grpc', 'xhttp') or mode not in ('tls', 'none', None):
-                    errors.append("只有 WS / gRPC / XHTTP 传输层(TLS 或无 TLS)可以经过 CDN")
+                    errors.append(tr('只有 WS / gRPC / XHTTP 传输层(TLS 或无 TLS)可以经过 CDN'))
                 else:
                     error = validators.domain_error(cdn)
                     if error:
-                        errors.append(f"CDN 域名: {error}")
+                        errors.append(tr('CDN 域名: {error}').format(error=error))
         mux = opts.get('mux')
         if mux:
             if not self.supports_mux:
-                errors.append(f"{self.name} 不支持多路复用")
+                errors.append(tr('{name} 不支持多路复用').format(name=self.name))
             elif mux.get('brutal') and not self.supports_brutal:
-                errors.append(f"{self.name} 不支持 TCP Brutal")
+                errors.append(tr('{name} 不支持 TCP Brutal').format(name=self.name))
         errors.extend(self._validate(opts))
         return errors
 
@@ -214,5 +216,5 @@ def _tls_errors(sec):
 def credential_error(value, label):
     """用户名/密码等不能为空"""
     if value is None or str(value) == '':
-        return f"{label}不能为空"
+        return tr('{label}不能为空').format(label=label)
     return None

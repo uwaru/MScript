@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 import zlib
 
 from rich.text import Text
@@ -40,10 +42,8 @@ def load_theme(path):
 
 
 def save_theme(path, theme):
-    try:
-        yamlio.write_text_atomic(path, yamlio.dump_block({'theme': theme}), mode=0o600)
-    except OSError:
-        pass
+    from ..i18n import save_preference
+    save_preference(path, 'theme', theme)
 
 
 # ============================= Logo =============================
@@ -135,6 +135,18 @@ SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 
 # ============================= 数值格式化 =============================
 
+def pad(text, width):
+    """按显示宽度补空格(中文等全角字符占 2 格)"""
+    from rich.cells import cell_len
+    return text + " " * max(width - cell_len(text), 0)
+
+
+def label_width(labels, minimum=0):
+    """一组标签对齐所需的宽度: 最宽的标签 + 2"""
+    from rich.cells import cell_len
+    return max([minimum] + [cell_len(label) + 2 for label in labels])
+
+
 def human_bytes(value):
     value = float(value or 0)
     for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
@@ -154,23 +166,23 @@ def human_duration(seconds):
     hours, seconds = divmod(seconds, 3600)
     minutes, seconds = divmod(seconds, 60)
     if days:
-        return f"{days} 天 {hours} 小时"
+        return tr('{days} 天 {hours} 小时').format(days=days, hours=hours)
     if hours:
-        return f"{hours} 小时 {minutes} 分"
+        return tr('{hours} 小时 {minutes} 分').format(hours=hours, minutes=minutes)
     if minutes:
-        return f"{minutes} 分 {seconds} 秒"
-    return f"{seconds} 秒"
+        return tr('{minutes} 分 {seconds} 秒').format(minutes=minutes, seconds=seconds)
+    return tr('{seconds} 秒').format(seconds=seconds)
 
 
 # ============================= 协议标签 =============================
 
 TRANSPORT_LABELS = {('tcp',): "TCP", ('udp',): "UDP", ('tcp', 'udp'): "TCP+UDP"}
 PROTOCOL_HIGHLIGHTS = {
-    'vless': "推荐",
-    'hysteria2': "弱网加速",
+    'vless': tr('推荐'),
+    'hysteria2': tr('弱网加速'),
     'tuic': "QUIC",
-    'shadowsocks': "兼容性好",
-    'vless-encryption': "后量子加密",
+    'shadowsocks': tr('兼容性好'),
+    'vless-encryption': tr('后量子加密'),
     'shadowquic': "QUIC",
     'trusttunnel': "HTTP/3",
 }
@@ -181,7 +193,7 @@ def protocol_highlight(protocol):
     highlight = PROTOCOL_HIGHLIGHTS.get(protocol.key)
     if not highlight:
         return None
-    return badge(highlight, "#F472B6" if highlight == "推荐" else "#A78BFA")
+    return badge(highlight, "#F472B6" if highlight == tr('推荐') else "#A78BFA")
 
 
 def protocol_tags(protocol):
@@ -192,11 +204,11 @@ def protocol_tags(protocol):
     tags.append(badge(TRANSPORT_LABELS.get(tuple(transports), "TCP+UDP"), "#38BDF8"))
     modes = tuple(protocol.security_modes)
     if 'reality' in modes:
-        tags.append(badge("Reality免域名", "#34D399"))
+        tags.append(badge(tr('Reality免域名'), "#34D399"))
     if 'camouflage' in modes:
-        tags.append(badge("伪装", "#22D3EE"))
+        tags.append(badge(tr('伪装'), "#22D3EE"))
     if modes == ('tls',):
-        tags.append(badge("需证书·可自签", "#FBBF24"))
+        tags.append(badge(tr('需证书·可自签'), "#FBBF24"))
     extra = {kind for kinds in (protocol.transports or {}).values() for kind in kinds}
     if extra & {'ws', 'grpc', 'xhttp'}:
         tags.append(badge("CDN", "#FB923C"))

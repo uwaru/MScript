@@ -2,26 +2,28 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 from .. import forms, gen, validators
 from .base import ClientArtifacts, Protocol, credential_error
 
 HTTPMASK_LABELS = {
-    'legacy': 'legacy - 传统 HTTP 伪装 (默认, 直连)',
-    'stream': 'stream - 分离流, 可套 CDN/反代',
-    'poll': 'poll - 轮询, 可套 CDN/反代',
-    'auto': 'auto - 先 stream 后 poll, 可套 CDN/反代',
-    'ws': 'ws - WebSocket 隧道, 可套 CDN/反代',
+    'legacy': tr('legacy - 传统 HTTP 伪装 (默认, 直连)'),
+    'stream': tr('stream - 分离流, 可套 CDN/反代'),
+    'poll': tr('poll - 轮询, 可套 CDN/反代'),
+    'auto': tr('auto - 先 stream 后 poll, 可套 CDN/反代'),
+    'ws': tr('ws - WebSocket 隧道, 可套 CDN/反代'),
 }
 AEAD_METHODS = ('chacha20-poly1305', 'aes-128-gcm')
 TABLE_TYPES = {
-    'prefer_ascii': 'prefer_ascii - 偏向 ASCII',
-    'prefer_entropy': 'prefer_entropy - 偏向高熵',
-    'up_ascii_down_entropy': 'up_ascii_down_entropy - 上行 ASCII / 下行高熵',
-    'up_entropy_down_ascii': 'up_entropy_down_ascii - 上行高熵 / 下行 ASCII',
+    'prefer_ascii': tr('prefer_ascii - 偏向 ASCII'),
+    'prefer_entropy': tr('prefer_entropy - 偏向高熵'),
+    'up_ascii_down_entropy': tr('up_ascii_down_entropy - 上行 ASCII / 下行高熵'),
+    'up_entropy_down_ascii': tr('up_entropy_down_ascii - 上行高熵 / 下行 ASCII'),
 }
 KEY_TYPES = {
-    'keypair': 'ED25519 密钥对 (推荐, 服务端只保存公钥)',
-    'uuid': 'UUID 共享密钥 (两端相同)',
+    'keypair': tr('ED25519 密钥对 (推荐, 服务端只保存公钥)'),
+    'uuid': tr('UUID 共享密钥 (两端相同)'),
 }
 DEFAULT_PADDING_MIN = 1
 DEFAULT_PADDING_MAX = 15
@@ -43,7 +45,7 @@ def httpmask(opts):
 class Sudoku(Protocol):
     key = 'sudoku'
     name = 'Sudoku'
-    description = 'Sudoku 协议 - ED25519 密钥, 带 HTTP 伪装(可过 CDN)'
+    description = tr('Sudoku 协议 - ED25519 密钥, 带 HTTP 伪装(可过 CDN)')
     listener_name = 'sudoku-in-1'
     listener_type = 'sudoku'
 
@@ -84,18 +86,18 @@ class Sudoku(Protocol):
             return validators.int_range_error(value, minimum, 100)
 
         return [
-            forms.Field('key_type', '密钥类型', 'select', default='keypair', choices=list(KEY_TYPES.items())),
-            forms.Field('aead_method', 'AEAD 加密方式', 'select', default='chacha20-poly1305',
+            forms.Field('key_type', tr('密钥类型'), 'select', default='keypair', choices=list(KEY_TYPES.items())),
+            forms.Field('aead_method', tr('AEAD 加密方式'), 'select', default='chacha20-poly1305',
                         choices=[(m, m) for m in AEAD_METHODS]),
-            forms.Field('padding_min', '最小填充比例', 'int', default=DEFAULT_PADDING_MIN,
+            forms.Field('padding_min', tr('最小填充比例'), 'int', default=DEFAULT_PADDING_MIN,
                         check=lambda v, values, ctx: validators.int_range_error(v, 0, 100)),
-            forms.Field('padding_max', '最大填充比例', 'int', default=DEFAULT_PADDING_MAX, check=padding_max_check,
-                        help="不能小于最小填充比例, 最大 100"),
-            forms.Field('table_type', '编码表类型', 'select', default='prefer_ascii', choices=list(TABLE_TYPES.items()),
-                        help="需与客户端一致"),
-            forms.Field('httpmask_mode', 'HTTP 伪装 (httpmask)', 'select', default='legacy',
+            forms.Field('padding_max', tr('最大填充比例'), 'int', default=DEFAULT_PADDING_MAX, check=padding_max_check,
+                        help=tr('不能小于最小填充比例, 最大 100')),
+            forms.Field('table_type', tr('编码表类型'), 'select', default='prefer_ascii', choices=list(TABLE_TYPES.items()),
+                        help=tr('需与客户端一致')),
+            forms.Field('httpmask_mode', tr('HTTP 伪装 (httpmask)'), 'select', default='legacy',
                         choices=list(HTTPMASK_LABELS.items())),
-            forms.Field('path_root', '隧道路径前缀', placeholder=forms.RANDOM_PLACEHOLDER,
+            forms.Field('path_root', tr('隧道路径前缀'), placeholder=forms.RANDOM_PLACEHOLDER,
                         visible=lambda values: values.get('httpmask_mode', 'legacy') != 'legacy'),
         ]
 
@@ -117,23 +119,23 @@ class Sudoku(Protocol):
 
     def _validate(self, opts):
         errors = []
-        for key, label in (('server_key', "服务端 key"), ('client_key', "客户端 key")):
+        for key, label in (('server_key', tr('服务端 key')), ('client_key', tr('客户端 key'))):
             error = credential_error(opts.get(key), label)
             if error:
                 errors.append(error)
         if opts.get('aead_method') not in AEAD_METHODS:
-            errors.append("AEAD 加密方式无效")
+            errors.append(tr('AEAD 加密方式无效'))
         error = validators.int_range_error(opts.get('padding_min'), 0, 100)
         if error:
-            errors.append(f"最小填充比例: {error}")
+            errors.append(tr('最小填充比例: {error}').format(error=error))
         else:
             error = validators.int_range_error(opts.get('padding_max'), int(opts['padding_min']), 100)
             if error:
-                errors.append(f"最大填充比例: {error}")
+                errors.append(tr('最大填充比例: {error}').format(error=error))
         if opts.get('table_type') not in TABLE_TYPES:
-            errors.append("编码表类型无效")
+            errors.append(tr('编码表类型无效'))
         if opts.get('httpmask_mode') not in HTTPMASK_LABELS:
-            errors.append("HTTP 伪装模式无效")
+            errors.append(tr('HTTP 伪装模式无效'))
         return errors
 
     def build_listener(self, opts):
@@ -168,17 +170,16 @@ class Sudoku(Protocol):
         }
         notes = []
         if opts['httpmask_mode'] != 'legacy':
-            notes.append("如果通过 CDN/反代访问: 客户端 server 改为 CDN 域名, 并在 httpmask 中设置 tls: true 和 "
-                         "host: <CDN 域名>; 服务端端口需要是 CDN 支持回源的端口")
+            notes.append(tr('如果通过 CDN/反代访问: 客户端 server 改为 CDN 域名, 并在 httpmask 中设置 tls: true 和 host: <CDN 域名>; 服务端端口需要是 CDN 支持回源的端口'))
         return ClientArtifacts("Sudoku", [proxy], notes=notes, firewall=('tcp',))
 
     def summary(self, opts):
         return {
-            "端口": opts['port'],
-            "服务端 key": opts['server_key'],
-            "客户端 key": opts['client_key'],
+            tr('端口'): opts['port'],
+            tr('服务端 key'): opts['server_key'],
+            tr('客户端 key'): opts['client_key'],
             "AEAD": opts['aead_method'],
-            "填充比例": f"{opts['padding_min']}-{opts['padding_max']}",
-            "编码表": opts['table_type'],
-            "HTTP 伪装": opts['httpmask_mode'] + (f" (路径前缀 /{opts['path_root']}/)" if opts['path_root'] else ""),
+            tr('填充比例'): f"{opts['padding_min']}-{opts['padding_max']}",
+            tr('编码表'): opts['table_type'],
+            tr('HTTP 伪装'): opts['httpmask_mode'] + (tr(' (路径前缀 /{v0}/)').format(v0=opts['path_root']) if opts['path_root'] else ""),
         }

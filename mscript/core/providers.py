@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 from . import validators
 from .forms import Field, optional_int, text
 from .groups import TEST_URL
@@ -17,11 +19,11 @@ def default_path(name):
 
 def name_error(name, existing=(), current=None):
     if not name:
-        return "名称不能为空"
+        return tr('名称不能为空')
     if not NAME_PATTERN.match(name):
-        return "名称只能包含字母、数字、中文和 . _ - !"
+        return tr('名称只能包含字母、数字、中文和 . _ - !')
     if name != current and name in existing:
-        return f"名称 {name} 已存在"
+        return tr('名称 {name} 已存在').format(name=name)
     return None
 
 
@@ -34,23 +36,23 @@ def form_fields(existing_names, proxy_choices, current=None):
     http = lambda v: v.get('type') == 'http'
     health = lambda v: bool(v.get('health_check'))
     return [
-        Field('name', "名称", required=True, section="代理集合",
+        Field('name', tr('名称'), required=True, section=tr('代理集合'),
               check=lambda value, v, ctx: name_error(value, existing_names, current)),
-        Field('type', "来源", 'select', default='http', section="代理集合",
-              choices=(('http', 'http 订阅地址'), ('file', 'file 本地文件'))),
-        Field('url', "订阅地址", required=True, section="代理集合", visible=http,
+        Field('type', tr('来源'), 'select', default='http', section=tr('代理集合'),
+              choices=(('http', tr('http 订阅地址')), ('file', tr('file 本地文件')))),
+        Field('url', tr('订阅地址'), required=True, section=tr('代理集合'), visible=http,
               check=lambda value, v, ctx: validators.http_url_error(value)),
-        Field('path', "保存路径", section="代理集合", placeholder="留空自动生成 ./proxy_providers/<名称>.yaml",
-              help="相对 mihomo 工作目录; file 类型需要自己放置该文件"),
-        Field('interval', "更新间隔(秒)", 'int', default=DEFAULT_INTERVAL, optional=True, section="代理集合",
+        Field('path', tr('保存路径'), section=tr('代理集合'), placeholder=tr('留空自动生成 ./proxy_providers/<名称>.yaml'),
+              help=tr('相对 mihomo 工作目录; file 类型需要自己放置该文件')),
+        Field('interval', tr('更新间隔(秒)'), 'int', default=DEFAULT_INTERVAL, optional=True, section=tr('代理集合'),
               visible=http),
-        Field('proxy', "下载使用的出站", 'select', default='', choices=proxy_choices, section="代理集合",
+        Field('proxy', tr('下载使用的出站'), 'select', default='', choices=proxy_choices, section=tr('代理集合'),
               visible=http),
-        Field('filter', "筛选节点(正则)", section="代理集合"),
-        Field('exclude_filter', "排除节点(正则)", section="代理集合"),
-        Field('health_check', "健康检查", 'bool', default=True, section="健康检查"),
-        Field('health_url', "检查地址", default=TEST_URL, section="健康检查", visible=health),
-        Field('health_interval', "检查间隔(秒)", 'int', default=HEALTH_INTERVAL, section="健康检查", visible=health),
+        Field('filter', tr('筛选节点(正则)'), section=tr('代理集合')),
+        Field('exclude_filter', tr('排除节点(正则)'), section=tr('代理集合')),
+        Field('health_check', tr('健康检查'), 'bool', default=True, section=tr('健康检查')),
+        Field('health_url', tr('检查地址'), default=TEST_URL, section=tr('健康检查'), visible=health),
+        Field('health_interval', tr('检查间隔(秒)'), 'int', default=HEALTH_INTERVAL, section=tr('健康检查'), visible=health),
     ]
 
 

@@ -6,38 +6,40 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 from dataclasses import dataclass
 from typing import Callable, Optional
 
 from . import gen
 from .forms import Field, optional_int, parse_list, text
 
-LOG_LEVELS = (('silent', 'silent 不输出'), ('error', 'error'), ('warning', 'warning'), ('info', 'info'),
+LOG_LEVELS = (('silent', tr('silent 不输出')), ('error', 'error'), ('warning', 'warning'), ('info', 'info'),
               ('debug', 'debug'))
-MODES = (('rule', 'rule 按规则分流'), ('global', 'global 全部走 GLOBAL 组'), ('direct', 'direct 全部直连'))
-ENHANCED_MODES = (('redir-host', 'redir-host 返回真实 IP'), ('fake-ip', 'fake-ip 返回虚拟 IP'),
-                  ('normal', 'normal 不处理'))
-STACKS = (('mixed', 'mixed (TCP 用 system, UDP 用 gVisor)'), ('system', 'system'), ('gvisor', 'gvisor'))
-FIND_PROCESS = (('off', 'off 不查找'), ('strict', 'strict 自动'), ('always', 'always 总是查找'))
+MODES = (('rule', tr('rule 按规则分流')), ('global', tr('global 全部走 GLOBAL 组')), ('direct', tr('direct 全部直连')))
+ENHANCED_MODES = (('redir-host', tr('redir-host 返回真实 IP')), ('fake-ip', tr('fake-ip 返回虚拟 IP')),
+                  ('normal', tr('normal 不处理')))
+STACKS = (('mixed', tr('mixed (TCP 用 system, UDP 用 gVisor)')), ('system', 'system'), ('gvisor', 'gvisor'))
+FIND_PROCESS = (('off', tr('off 不查找')), ('strict', tr('strict 自动')), ('always', tr('always 总是查找')))
 
 FAKE_IP_RANGE = "198.18.0.1/16"
 FAKE_IP_FILTER = ['*.lan', '*.local', '*.localdomain', '+.msftconnecttest.com', '+.msftncsi.com',
                   'time.*.com', 'ntp.*.com', '+.stun.*.*', '+.stun.*.*.*', 'localhost.ptlogin2.qq.com']
 DNS_SERVERS = {
     'cn': {
-        'label': "国内 DNS (阿里 / 腾讯)",
+        'label': tr('国内 DNS (阿里 / 腾讯)'),
         'default-nameserver': ['223.5.5.5', '119.29.29.29'],
         'nameserver': ['https://dns.alidns.com/dns-query', 'https://doh.pub/dns-query'],
     },
     'global': {
-        'label': "境外 DNS (Cloudflare / Google)",
+        'label': tr('境外 DNS (Cloudflare / Google)'),
         'default-nameserver': ['1.1.1.1', '8.8.8.8'],
         'nameserver': ['https://cloudflare-dns.com/dns-query', 'https://dns.google/dns-query'],
     },
 }
 DNS_TEMPLATES = (
-    ('redir-host', "redir-host: 返回真实 IP(服务器常用)"),
-    ('fake-ip', "fake-ip: 返回虚拟 IP, 配合 TUN 使用(客户端常用)"),
+    ('redir-host', tr('redir-host: 返回真实 IP(服务器常用)')),
+    ('fake-ip', tr('fake-ip: 返回虚拟 IP, 配合 TUN 使用(客户端常用)')),
 )
 
 
@@ -194,24 +196,24 @@ def _ordered(target, fields):
 
 # ============================= 常规设置 =============================
 
-GENERAL = SettingsSection(None, "常规设置", "运行模式、日志、IPv6、外部控制器(热重载需要)等顶层设置", [
-    Field('mode', "运行模式", 'select', default='rule', choices=MODES, section="常规"),
-    Field('log-level', "日志等级", 'select', default='info', choices=LOG_LEVELS, section="常规"),
-    Field('ipv6', "IPv6", 'bool', default=True, section="常规", help="关闭后不解析 AAAA 记录, 不使用 IPv6 出站"),
-    Field('allow-lan', "允许局域网连接 mixed-port 等端口", 'bool', default=False, section="常规"),
-    Field('unified-delay', "统一延迟(测速去掉握手时间)", 'bool', default=False, section="常规"),
-    Field('tcp-concurrent', "TCP 并发连接所有解析出的 IP", 'bool', default=False, section="常规"),
-    Field('find-process-mode', "进程匹配", 'select', default='off', choices=FIND_PROCESS, section="常规",
-          help="服务器上一般不需要"),
-    Field('keep-alive-interval', "TCP keep-alive 间隔(秒)", 'int', optional=True, section="常规"),
-    Field('external-controller', "外部控制器地址", section="外部控制器", placeholder="如 127.0.0.1:9090, 留空关闭",
-          help="设置后修改配置可以热重载, 不必重启服务; 不要监听公网地址"),
-    Field('secret', "控制器密钥", section="外部控制器", placeholder="留空不验证",
+GENERAL = SettingsSection(None, tr('常规设置'), tr('运行模式、日志、IPv6、外部控制器(热重载需要)等顶层设置'), [
+    Field('mode', tr('运行模式'), 'select', default='rule', choices=MODES, section=tr('常规')),
+    Field('log-level', tr('日志等级'), 'select', default='info', choices=LOG_LEVELS, section=tr('常规')),
+    Field('ipv6', "IPv6", 'bool', default=True, section=tr('常规'), help=tr('关闭后不解析 AAAA 记录, 不使用 IPv6 出站')),
+    Field('allow-lan', tr('允许局域网连接 mixed-port 等端口'), 'bool', default=False, section=tr('常规')),
+    Field('unified-delay', tr('统一延迟(测速去掉握手时间)'), 'bool', default=False, section=tr('常规')),
+    Field('tcp-concurrent', tr('TCP 并发连接所有解析出的 IP'), 'bool', default=False, section=tr('常规')),
+    Field('find-process-mode', tr('进程匹配'), 'select', default='off', choices=FIND_PROCESS, section=tr('常规'),
+          help=tr('服务器上一般不需要')),
+    Field('keep-alive-interval', tr('TCP keep-alive 间隔(秒)'), 'int', optional=True, section=tr('常规')),
+    Field('external-controller', tr('外部控制器地址'), section=tr('外部控制器'), placeholder=tr('如 127.0.0.1:9090, 留空关闭'),
+          help=tr('设置后修改配置可以热重载, 不必重启服务; 不要监听公网地址')),
+    Field('secret', tr('控制器密钥'), section=tr('外部控制器'), placeholder=tr('留空不验证'),
           visible=lambda v: bool(text(v, 'external-controller'))),
-    Field('geodata-mode', "GeoIP 使用 dat 格式", 'bool', default=False, section="Geo 数据",
-          help="只影响 GEOIP/GEOSITE 规则; 预设规则集合不需要 Geo 数据"),
-    Field('geo-auto-update', "自动更新 Geo 数据", 'bool', default=False, section="Geo 数据"),
-    Field('geo-update-interval', "更新间隔(小时)", 'int', optional=True, section="Geo 数据",
+    Field('geodata-mode', tr('GeoIP 使用 dat 格式'), 'bool', default=False, section=tr('Geo 数据'),
+          help=tr('只影响 GEOIP/GEOSITE 规则; 预设规则集合不需要 Geo 数据')),
+    Field('geo-auto-update', tr('自动更新 Geo 数据'), 'bool', default=False, section=tr('Geo 数据')),
+    Field('geo-update-interval', tr('更新间隔(小时)'), 'int', optional=True, section=tr('Geo 数据'),
           visible=lambda v: bool(v.get('geo-auto-update'))),
 ])
 
@@ -226,37 +228,37 @@ def _fake_ip(values):
     return values.get('enhanced-mode') == 'fake-ip'
 
 
-DNS = SettingsSection('dns', "DNS", "mihomo 内置 DNS: 解析出站域名; fake-ip / redir-host 模式", [
-    Field('enable', "启用", 'bool', default=True, section="DNS"),
-    Field('listen', "监听地址", section="DNS", placeholder="如 127.0.0.1:1053, 留空不提供 DNS 服务"),
-    Field('ipv6', "解析 IPv6 (AAAA)", 'bool', default=False, section="DNS"),
-    Field('enhanced-mode', "模式", 'select', default='redir-host', choices=ENHANCED_MODES, section="DNS"),
-    Field('fake-ip-range', "fake-ip 地址段", default=FAKE_IP_RANGE, section="DNS", visible=_fake_ip),
-    Field('fake-ip-filter', "不使用 fake-ip 的域名", 'list', section="DNS", visible=_fake_ip),
-    Field('respect-rules', "DNS 查询也按规则走出站", 'bool', default=False, section="DNS",
-          help="开启时需要设置 proxy-server-nameserver"),
-    Field('use-hosts', "使用配置中的 hosts", 'bool', default=True, section="DNS"),
-    Field('use-system-hosts', "使用系统 hosts", 'bool', default=True, section="DNS"),
-    Field('default-nameserver', "默认 DNS(纯 IP)", 'list', section="上游服务器",
-          help="用于解析其它 DNS 服务器的域名"),
-    Field('nameserver', "DNS 服务器", 'list', section="上游服务器", help="逗号分隔, 如 https://1.1.1.1/dns-query"),
-    Field('fallback', "备用 DNS 服务器", 'list', section="上游服务器"),
-    Field('proxy-server-nameserver', "解析代理服务器域名用的 DNS", 'list', section="上游服务器"),
-    Field('direct-nameserver', "直连出站用的 DNS", 'list', section="上游服务器"),
+DNS = SettingsSection('dns', "DNS", tr('mihomo 内置 DNS: 解析出站域名; fake-ip / redir-host 模式'), [
+    Field('enable', tr('启用'), 'bool', default=True, section="DNS"),
+    Field('listen', tr('监听地址'), section="DNS", placeholder=tr('如 127.0.0.1:1053, 留空不提供 DNS 服务')),
+    Field('ipv6', tr('解析 IPv6 (AAAA)'), 'bool', default=False, section="DNS"),
+    Field('enhanced-mode', tr('模式'), 'select', default='redir-host', choices=ENHANCED_MODES, section="DNS"),
+    Field('fake-ip-range', tr('fake-ip 地址段'), default=FAKE_IP_RANGE, section="DNS", visible=_fake_ip),
+    Field('fake-ip-filter', tr('不使用 fake-ip 的域名'), 'list', section="DNS", visible=_fake_ip),
+    Field('respect-rules', tr('DNS 查询也按规则走出站'), 'bool', default=False, section="DNS",
+          help=tr('开启时需要设置 proxy-server-nameserver')),
+    Field('use-hosts', tr('使用配置中的 hosts'), 'bool', default=True, section="DNS"),
+    Field('use-system-hosts', tr('使用系统 hosts'), 'bool', default=True, section="DNS"),
+    Field('default-nameserver', tr('默认 DNS(纯 IP)'), 'list', section=tr('上游服务器'),
+          help=tr('用于解析其它 DNS 服务器的域名')),
+    Field('nameserver', tr('DNS 服务器'), 'list', section=tr('上游服务器'), help=tr('逗号分隔, 如 https://1.1.1.1/dns-query')),
+    Field('fallback', tr('备用 DNS 服务器'), 'list', section=tr('上游服务器')),
+    Field('proxy-server-nameserver', tr('解析代理服务器域名用的 DNS'), 'list', section=tr('上游服务器')),
+    Field('direct-nameserver', tr('直连出站用的 DNS'), 'list', section=tr('上游服务器')),
 ])
 
 
 # ============================= TUN =============================
 
-TUN = SettingsSection('tun', "TUN", "虚拟网卡: 接管本机所有流量(服务器上一般不需要)", [
-    Field('enable', "启用", 'bool', default=False, section="TUN"),
-    Field('stack', "网络栈", 'select', default='mixed', choices=STACKS, section="TUN"),
-    Field('device', "网卡名称", section="TUN", placeholder="留空自动"),
-    Field('auto-route', "自动设置路由", 'bool', default=True, section="TUN"),
-    Field('auto-redirect', "自动配置 nftables 重定向(Linux)", 'bool', default=False, section="TUN"),
-    Field('auto-detect-interface', "自动选择出口网卡", 'bool', default=True, section="TUN"),
-    Field('strict-route', "严格路由", 'bool', default=False, section="TUN"),
-    Field('dns-hijack', "劫持的 DNS 地址", 'list', default=['any:53', 'tcp://any:53'], section="TUN"),
+TUN = SettingsSection('tun', "TUN", tr('虚拟网卡: 接管本机所有流量(服务器上一般不需要)'), [
+    Field('enable', tr('启用'), 'bool', default=False, section="TUN"),
+    Field('stack', tr('网络栈'), 'select', default='mixed', choices=STACKS, section="TUN"),
+    Field('device', tr('网卡名称'), section="TUN", placeholder=tr('留空自动')),
+    Field('auto-route', tr('自动设置路由'), 'bool', default=True, section="TUN"),
+    Field('auto-redirect', tr('自动配置 nftables 重定向(Linux)'), 'bool', default=False, section="TUN"),
+    Field('auto-detect-interface', tr('自动选择出口网卡'), 'bool', default=True, section="TUN"),
+    Field('strict-route', tr('严格路由'), 'bool', default=False, section="TUN"),
+    Field('dns-hijack', tr('劫持的 DNS 地址'), 'list', default=['any:53', 'tcp://any:53'], section="TUN"),
     Field('mtu', "MTU", 'int', optional=True, section="TUN"),
 ])
 
@@ -300,16 +302,16 @@ def _sniffer_store(section, session, values, initial):
     session.set_section('sniffer', result)
 
 
-SNIFFER = SettingsSection('sniffer', "嗅探", "从 HTTP/TLS/QUIC 流量中识别域名, 让纯 IP 连接也能按域名规则分流", [
-    Field('enable', "启用", 'bool', default=True, section="嗅探"),
-    Field('force-dns-mapping', "对 redir-host 结果强制嗅探", 'bool', default=True, section="嗅探"),
-    Field('parse-pure-ip', "对纯 IP 连接嗅探", 'bool', default=True, section="嗅探"),
-    Field('override-destination', "用嗅探到的域名替换连接目标", 'bool', default=False, section="嗅探"),
-    Field('http-ports', "HTTP 端口", 'list', default=['80', '8080-8880'], section="端口"),
-    Field('tls-ports', "TLS 端口", 'list', default=['443', '8443'], section="端口"),
-    Field('quic-ports', "QUIC 端口", 'list', default=['443', '8443'], section="端口"),
-    Field('force-domain', "强制嗅探的域名", 'list', section="域名"),
-    Field('skip-domain', "跳过嗅探的域名", 'list', default=['Mijia Cloud', '+.push.apple.com'], section="域名"),
+SNIFFER = SettingsSection('sniffer', tr('嗅探'), tr('从 HTTP/TLS/QUIC 流量中识别域名, 让纯 IP 连接也能按域名规则分流'), [
+    Field('enable', tr('启用'), 'bool', default=True, section=tr('嗅探')),
+    Field('force-dns-mapping', tr('对 redir-host 结果强制嗅探'), 'bool', default=True, section=tr('嗅探')),
+    Field('parse-pure-ip', tr('对纯 IP 连接嗅探'), 'bool', default=True, section=tr('嗅探')),
+    Field('override-destination', tr('用嗅探到的域名替换连接目标'), 'bool', default=False, section=tr('嗅探')),
+    Field('http-ports', tr('HTTP 端口'), 'list', default=['80', '8080-8880'], section=tr('端口')),
+    Field('tls-ports', tr('TLS 端口'), 'list', default=['443', '8443'], section=tr('端口')),
+    Field('quic-ports', tr('QUIC 端口'), 'list', default=['443', '8443'], section=tr('端口')),
+    Field('force-domain', tr('强制嗅探的域名'), 'list', section=tr('域名')),
+    Field('skip-domain', tr('跳过嗅探的域名'), 'list', default=['Mijia Cloud', '+.push.apple.com'], section=tr('域名')),
 ], load=_sniffer_load, store=_sniffer_store)
 
 SECTIONS = {'general': GENERAL, 'dns': DNS, 'tun': TUN, 'sniffer': SNIFFER}

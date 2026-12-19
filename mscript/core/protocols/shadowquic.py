@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 from .. import forms, gen, transport as tp
 from ..security import split_target
 from .base import ClientArtifacts, Protocol, credential_error
@@ -9,7 +11,7 @@ from .base import ClientArtifacts, Protocol, credential_error
 DEFAULT_TARGET = "www.cloudflare.com"
 DEFAULT_USERNAME = "user1"
 CONGESTION_LABELS = {
-    'bbr': 'bbr (推荐)',
+    'bbr': tr('bbr (推荐)'),
     'cubic': 'cubic',
     'new_reno': 'new_reno',
 }
@@ -18,7 +20,7 @@ CONGESTION_LABELS = {
 class ShadowQuic(Protocol):
     key = 'shadowquic'
     name = 'ShadowQUIC'
-    description = 'ShadowQUIC 协议 - QUIC + JLS 伪装, 无需证书'
+    description = tr('ShadowQUIC 协议 - QUIC + JLS 伪装, 无需证书')
     listener_name = 'shadowquic-in-1'
     listener_type = 'shadowquic'
 
@@ -41,12 +43,12 @@ class ShadowQuic(Protocol):
 
     def extra_fields(self):
         return [
-            forms.Field('target', '伪装网站', default=DEFAULT_TARGET, required=True,
-                        help="未通过认证的连接被转发到这个网站, 必须支持 HTTP/3 (QUIC); 可带端口",
+            forms.Field('target', tr('伪装网站'), default=DEFAULT_TARGET, required=True,
+                        help=tr('未通过认证的连接被转发到这个网站, 必须支持 HTTP/3 (QUIC); 可带端口'),
                         check=lambda v, values, ctx: forms.target_error(v)),
-            forms.Field('username', '用户名', default=DEFAULT_USERNAME, required=True),
-            forms.secret_field('password', '密码'),
-            forms.Field('congestion_controller', '拥塞控制', 'select', default='bbr',
+            forms.Field('username', tr('用户名'), default=DEFAULT_USERNAME, required=True),
+            forms.secret_field('password', tr('密码')),
+            forms.Field('congestion_controller', tr('拥塞控制'), 'select', default='bbr',
                         choices=list(CONGESTION_LABELS.items())),
             forms.bbr_profile_field(visible=lambda values: values.get('congestion_controller') == 'bbr'),
         ]
@@ -60,12 +62,12 @@ class ShadowQuic(Protocol):
 
     def _validate(self, opts):
         errors = []
-        for key, label in (('host', "伪装网站域名"), ('username', "用户名"), ('password', "密码")):
+        for key, label in (('host', tr('伪装网站域名')), ('username', tr('用户名')), ('password', tr('密码'))):
             error = credential_error(opts.get(key), label)
             if error:
                 errors.append(error)
         if opts.get('congestion_controller') not in CONGESTION_LABELS:
-            errors.append("拥塞控制算法无效")
+            errors.append(tr('拥塞控制算法无效'))
         return errors
 
     def build_listener(self, opts):
@@ -103,14 +105,14 @@ class ShadowQuic(Protocol):
             'congestion-controller': opts['congestion_controller'],
             'udp': True,
         }
-        notes = ["ShadowQUIC 始终启用 JLS, 客户端无需额外配置 jls-opts"]
+        notes = [tr('ShadowQUIC 始终启用 JLS, 客户端无需额外配置 jls-opts')]
         return ClientArtifacts("ShadowQUIC", [proxy], notes=notes, firewall=('udp',))
 
     def summary(self, opts):
         return {
-            "伪装目标": opts['upstream'],
-            "端口": opts['port'],
-            "用户名": opts['username'],
-            "密码": opts['password'],
-            "拥塞控制": opts['congestion_controller'] + (f" ({opts['bbr_profile']})" if opts['bbr_profile'] else ""),
+            tr('伪装目标'): opts['upstream'],
+            tr('端口'): opts['port'],
+            tr('用户名'): opts['username'],
+            tr('密码'): opts['password'],
+            tr('拥塞控制'): opts['congestion_controller'] + (f" ({opts['bbr_profile']})" if opts['bbr_profile'] else ""),
         }

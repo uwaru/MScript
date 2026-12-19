@@ -6,6 +6,8 @@ str(异常) 是给用户看的中文说明。
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 
 class MScriptError(Exception):
     """所有可预期错误的基类"""
@@ -40,7 +42,7 @@ class PortConflictError(ConfigError):
     def __init__(self, port, conflict):
         self.port = port
         self.conflict = conflict
-        super().__init__(f"端口 {port} 已被已部署的 listener {conflict.get('name')} 使用")
+        super().__init__(tr('端口 {port} 已被已部署的 listener {v0} 使用').format(port=port, v0=conflict.get('name')))
 
 
 class CommandError(MScriptError):

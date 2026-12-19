@@ -10,6 +10,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -67,12 +69,12 @@ class DeployWorkflow:
             MScriptError: 缺少依赖、下载失败、密钥生成失败、选项不合法(ValidationError)
         """
         method = values.get('method') or 'systemd'
-        self.reporter.step("检查运行环境")
+        self.reporter.step(tr('检查运行环境'))
         deploy.prepare_runtime(method, self.paths, self.runner, self.reporter)
         keys, warnings = self.generate_keys(protocol.key_requests(values))
         options = protocol.options_from_form(values, keys)
         warnings += self.option_warnings(options)
-        self.reporter.success("配置已生成, 等待确认")
+        self.reporter.success(tr('配置已生成, 等待确认'))
         return Prepared(protocol, method, options, warnings)
 
     def generate_keys(self, requests):
@@ -82,7 +84,7 @@ class DeployWorkflow:
         """
         keys, warnings = {}, []
         if requests:
-            self.reporter.step("生成密钥")
+            self.reporter.step(tr('生成密钥'))
         kwargs = {'paths': self.paths, 'runner': self.runner, 'reporter': self.reporter}
         for request in requests:
             kind = request[0]
@@ -93,7 +95,7 @@ class DeployWorkflow:
                     keys[kind] = mihomo.ech_keypair(request[1], **kwargs)
                 except KeygenError as e:
                     keys[kind] = None
-                    warnings.append(f"ECH 密钥生成失败, 将不启用 ECH: {e}")
+                    warnings.append(tr('ECH 密钥生成失败, 将不启用 ECH: {e}').format(e=e))
             elif kind == 'vless-x25519':
                 keys[kind] = mihomo.vless_x25519(**kwargs)
             elif kind == 'vless-mlkem768':
@@ -103,10 +105,10 @@ class DeployWorkflow:
                     keys[kind] = mihomo.sudoku_keypair(**kwargs)
                 except KeygenError as e:
                     keys[kind] = None
-                    warnings.append(f"Sudoku 密钥对生成失败, 改用 UUID 共享密钥: {e}")
+                    warnings.append(tr('Sudoku 密钥对生成失败, 改用 UUID 共享密钥: {e}').format(e=e))
             else:
-                raise ValueError(f"未知的密钥类型: {kind}")
-            self.reporter.info(f"已生成 {kind} 密钥")
+                raise ValueError(tr('未知的密钥类型: {kind}').format(kind=kind))
+            self.reporter.info(tr('已生成 {kind} 密钥').format(kind=kind))
         return keys, warnings
 
     def option_warnings(self, options):
@@ -117,11 +119,10 @@ class DeployWorkflow:
             if sec['use_self_signed']:
                 warnings.append(security.self_signed_warning(sec))
             else:
-                warnings.append(f"申请证书前请确认: 域名 {sec['domain']} 已解析到本机 IP, 防火墙已开放 80 端口; "
-                                f"申请期间会临时停止 mihomo")
+                warnings.append(tr('申请证书前请确认: 域名 {v0} 已解析到本机 IP, 防火墙已开放 80 端口; 申请期间会临时停止 mihomo').format(v0=sec['domain']))
         mux = options.get('mux')
         if mux and mux.get('brutal') and not self.brutal_module.exists():
-            warnings.append("未检测到 brutal 内核模块, 未安装 tcp-brutal 时客户端将无法连接")
+            warnings.append(tr('未检测到 brutal 内核模块, 未安装 tcp-brutal 时客户端将无法连接'))
         return warnings
 
     # ============================= 第二步 =============================
@@ -138,16 +139,16 @@ class DeployWorkflow:
         sec = prepared.options.get('security')
         certs.prepare_certificate(sec, self.paths, self.runner, self.reporter)
 
-        self.reporter.step("写入配置")
+        self.reporter.step(tr('写入配置'))
         result = deployments.apply_listener(self.paths.config_dir, prepared.protocol, prepared.options, public_ip)
-        action = "新增" if result.action == 'added' else "替换"
+        action = tr('新增') if result.action == 'added' else tr('替换')
         self.reporter.success(f"{action} listener {result.listener['name']}")
         if result.backup:
-            self.reporter.info(f"原配置已备份到 {result.backup}")
+            self.reporter.info(tr('原配置已备份到 {backup}').format(backup=result.backup))
         if result.warning:
             self.reporter.warn(result.warning)
 
-        self.reporter.step("启动服务")
+        self.reporter.step(tr('启动服务'))
         deploy.start_service(prepared.method, self.paths, self.runner, self.reporter,
                              settle_seconds=self.settle_seconds)
         return result

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 from textual.app import App, SystemCommand
 from textual.binding import Binding
 
@@ -13,15 +15,16 @@ from .visual import DEFAULT_THEME, MSCRIPT_THEME, load_theme, save_theme
 
 class MScriptApp(App):
     TITLE = "MScript"
-    SUB_TITLE = "Mihomo 服务端部署与管理"
+    SUB_TITLE = tr('Mihomo 服务端部署与管理')
     CSS_PATH = "mscript.tcss"
     COMMANDS = App.COMMANDS | {MScriptCommands}
     BINDINGS = [
-        Binding('ctrl+p', 'command_palette', '命令面板', show=False, priority=True,
-                tooltip="搜索任意功能、协议、节点和配置模块"),
-        Binding('question_mark', 'help', '帮助'),
-        Binding('f1', 'help', '帮助', show=False),
-        Binding('ctrl+t', 'change_theme', '主题', show=False),
+        Binding('ctrl+p', 'command_palette', tr('命令面板'), show=False, priority=True,
+                tooltip=tr('搜索任意功能、协议、节点和配置模块')),
+        Binding('question_mark', 'help', tr('帮助')),
+        Binding('f1', 'help', tr('帮助'), show=False),
+        Binding('ctrl+t', 'change_theme', tr('主题'), show=False),
+        Binding('f2', 'language', 'Language', show=False),
     ]
 
     def __init__(self, ctx=None):
@@ -41,9 +44,11 @@ class MScriptApp(App):
         save_theme(self.ctx.paths.ui_file, theme.name)
 
     def get_system_commands(self, screen):
-        yield SystemCommand("切换主题", "选择界面配色(会保存)", self.action_change_theme)
-        yield SystemCommand("快捷键帮助", "当前页面和全局可用的按键", self.action_help)
-        yield SystemCommand("退出", "退出 MScript", self.action_quit)
+        yield SystemCommand(tr('切换主题'), tr('选择界面配色(会保存)'), self.action_change_theme)
+        yield SystemCommand(f"Language / {tr('切换语言')}", "English · Русский · فارسی · 繁體中文 · 简体中文",
+                            self.action_language)
+        yield SystemCommand(tr('快捷键帮助'), tr('当前页面和全局可用的按键'), self.action_help)
+        yield SystemCommand(tr('退出'), tr('退出 MScript'), self.action_quit)
 
     # ============================= 帮助 =============================
 
@@ -54,7 +59,7 @@ class MScriptApp(App):
         rows, seen = [], set()
         for key, active in self.screen.active_bindings.items():
             binding = active.binding
-            if not binding.description or binding.action in ('help', 'change_theme', 'command_palette'):
+            if not binding.description or binding.action in ('help', 'change_theme', 'command_palette', 'language'):
                 continue
             # 组件自带的按键(如表格的翻页)只列出在底栏显示的
             if active.node is not self.screen and active.node is not self and not binding.show:
@@ -66,6 +71,20 @@ class MScriptApp(App):
             rows.append((label, binding.description))
         title = getattr(self.screen, 'HELP_TITLE', '') or self.screen.sub_title or self.SUB_TITLE
         self.push_screen(HelpDialog(title, rows))
+
+    # ============================= 语言 =============================
+
+    def action_language(self):
+        """切换界面语言: 保存后重新启动程序"""
+        from .. import i18n
+        from .language import LanguageDialog
+
+        def chosen(code):
+            if not code or code == i18n.language():
+                return
+            i18n.save_language(self.ctx.paths.ui_file, code)
+            self.exit(return_code=i18n.RESTART_CODE)
+        self.push_screen(LanguageDialog(), chosen)
 
     # ============================= 导航 =============================
 

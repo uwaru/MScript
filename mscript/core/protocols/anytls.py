@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 from pathlib import Path
 
 from .. import forms, gen, security
@@ -16,9 +18,9 @@ def read_padding_scheme(path):
     try:
         scheme = Path(path).expanduser().read_text(encoding='utf-8').strip()
     except OSError as e:
-        raise ValueError(f"无法读取文件: {e}") from e
+        raise ValueError(tr('无法读取文件: {e}').format(e=e)) from e
     if not scheme:
-        raise ValueError("文件内容为空")
+        raise ValueError(tr('文件内容为空'))
     return scheme
 
 
@@ -33,7 +35,7 @@ def padding_scheme_error(value, values, ctx):
 class AnyTLS(Protocol):
     key = 'anytls'
     name = 'AnyTLS'
-    description = 'AnyTLS 协议 - TLS(可选 ECH) 或 ShadowTLS/JLS/Restls 伪装'
+    description = tr('AnyTLS 协议 - TLS(可选 ECH) 或 ShadowTLS/JLS/Restls 伪装')
     listener_name = 'anytls-in-1'
     listener_type = 'anytls'
     security_modes = ('tls', 'camouflage')
@@ -52,9 +54,9 @@ class AnyTLS(Protocol):
 
     def extra_fields(self):
         return [
-            forms.secret_field('password', '密码'),
-            forms.Field('padding_scheme_file', 'padding-scheme 文件', placeholder="留空使用默认方案",
-                        help=f"自定义填充方案的文件路径, 服务端会下发给客户端; 格式见 {PADDING_SCHEME_DOC}",
+            forms.secret_field('password', tr('密码')),
+            forms.Field('padding_scheme_file', tr('padding-scheme 文件'), placeholder=tr('留空使用默认方案'),
+                        help=tr('自定义填充方案的文件路径, 服务端会下发给客户端; 格式见 {PADDING_SCHEME_DOC}').format(PADDING_SCHEME_DOC=PADDING_SCHEME_DOC),
                         check=padding_scheme_error),
         ]
 
@@ -66,7 +68,7 @@ class AnyTLS(Protocol):
                                  name=self.form_name(values))
 
     def _validate(self, opts):
-        error = credential_error(opts.get('password'), "密码")
+        error = credential_error(opts.get('password'), tr('密码'))
         return [error] if error else []
 
     def build_listener(self, opts):
@@ -121,8 +123,8 @@ class AnyTLS(Protocol):
     def summary(self, opts):
         result = security.summary(opts['security'])
         result.update({
-            "端口": opts['port'],
-            "密码": opts['password'],
-            "padding-scheme": "自定义" if opts.get('padding_scheme') else "默认",
+            tr('端口'): opts['port'],
+            tr('密码'): opts['password'],
+            "padding-scheme": tr('自定义') if opts.get('padding_scheme') else tr('默认'),
         })
         return result

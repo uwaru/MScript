@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 import segno
 from rich import box
 from rich.table import Table
@@ -34,8 +36,8 @@ def qr_text(data, border=2):
     return text
 
 
-ON_TEXT = " ✓ 开启 "
-OFF_TEXT = " ✗ 关闭 "
+ON_TEXT = tr(' ✓ 开启 ')
+OFF_TEXT = tr(' ✗ 关闭 ')
 CHECK_ON = " ✓ "
 CHECK_OFF = " ✗ "
 
@@ -162,7 +164,7 @@ class FormView(VerticalScroll):
             options = f.options(self.values)
             self.select_options[f.key] = [v for v, _ in options]
             if not options:
-                return Select([], prompt="(没有可选项)", allow_blank=True, compact=True, id=widget_id)
+                return Select([], prompt=tr('(没有可选项)'), allow_blank=True, compact=True, id=widget_id)
             return Select([(label, v) for v, label in options], value=value, allow_blank=False, compact=True,
                           id=widget_id)
         if f.kind == 'int':

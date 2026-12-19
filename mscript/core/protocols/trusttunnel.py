@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 from .. import forms, gen, security, transport as tp
 from .base import ClientArtifacts, Protocol, credential_error
 
 H3_CHOICES = (
-    (True, 'HTTP/2 + HTTP/3 (TCP + UDP, 推荐)'),
-    (False, '仅 HTTP/2 (TCP)'),
+    (True, tr('HTTP/2 + HTTP/3 (TCP + UDP, 推荐)')),
+    (False, tr('仅 HTTP/2 (TCP)')),
 )
 
 DEFAULT_USERNAME = "user1"
@@ -16,7 +18,7 @@ DEFAULT_USERNAME = "user1"
 class TrustTunnel(Protocol):
     key = 'trusttunnel'
     name = 'TrustTunnel'
-    description = 'TrustTunnel 协议 - HTTP/2 + HTTP/3, 需要证书'
+    description = tr('TrustTunnel 协议 - HTTP/2 + HTTP/3, 需要证书')
     listener_name = 'trusttunnel-in-1'
     listener_type = 'trusttunnel'
     security_modes = ('tls',)
@@ -41,9 +43,9 @@ class TrustTunnel(Protocol):
 
     def extra_fields(self):
         return [
-            forms.Field('enable_h3', '传输方式', 'select', default=True, choices=list(H3_CHOICES)),
-            forms.Field('username', '用户名', default=DEFAULT_USERNAME, required=True),
-            forms.secret_field('password', '密码'),
+            forms.Field('enable_h3', tr('传输方式'), 'select', default=True, choices=list(H3_CHOICES)),
+            forms.Field('username', tr('用户名'), default=DEFAULT_USERNAME, required=True),
+            forms.secret_field('password', tr('密码')),
             forms.bbr_profile_field(visible=lambda values: bool(values.get('enable_h3', True))),
         ]
 
@@ -56,12 +58,12 @@ class TrustTunnel(Protocol):
 
     def _validate(self, opts):
         errors = []
-        for key, label in (('username', "用户名"), ('password', "密码")):
+        for key, label in (('username', tr('用户名')), ('password', tr('密码'))):
             error = credential_error(opts.get(key), label)
             if error:
                 errors.append(error)
         if opts.get('network') not in (['tcp', 'udp'], ['tcp']):
-            errors.append("传输方式无效")
+            errors.append(tr('传输方式无效'))
         return errors
 
     def build_listener(self, opts):
@@ -109,11 +111,11 @@ class TrustTunnel(Protocol):
         enable_h3 = 'udp' in opts['network']
         result = security.summary(opts['security'])
         result.update({
-            "传输方式": "HTTP/2 + HTTP/3" if enable_h3 else "仅 HTTP/2",
-            "端口": opts['port'],
-            "用户名": opts['username'],
-            "密码": opts['password'],
+            tr('传输方式'): "HTTP/2 + HTTP/3" if enable_h3 else tr('仅 HTTP/2'),
+            tr('端口'): opts['port'],
+            tr('用户名'): opts['username'],
+            tr('密码'): opts['password'],
         })
         if enable_h3:
-            result["BBR 激进程度"] = opts['bbr_profile'] or "standard"
+            result[tr('BBR 激进程度')] = opts['bbr_profile'] or "standard"
         return result

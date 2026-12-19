@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 import shutil
 from datetime import datetime
 from pathlib import Path
@@ -62,11 +64,11 @@ class ServerProfile:
         try:
             data = yamlio.loads(text, yamlio.make_yaml(self.style))
         except ConfigError as e:
-            raise ConfigError(f"无法解析 {self.path}, 请修复或删除后重试: {e}") from e
+            raise ConfigError(tr('无法解析 {path}, 请修复或删除后重试: {e}').format(path=self.path, e=e)) from e
         if data is None:
             data = CommentedMap()
         if not isinstance(data, dict) or not isinstance(data.get('listeners') or [], list):
-            raise ConfigError(f"{self.path} 格式不正确(listeners 应为列表), 请修复或删除后重试")
+            raise ConfigError(tr('{path} 格式不正确(listeners 应为列表), 请修复或删除后重试').format(path=self.path))
         self.data = data
         self.exists = True
 

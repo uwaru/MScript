@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 from .. import forms, gen, security, transport as tp, validators
 from ..share import build_uri
 from .base import ClientArtifacts, Protocol, credential_error
 
 MASQUERADE_LABELS = {
-    'none': '不伪装 (返回 404 Not Found)',
-    'proxy': '反向代理一个网站 (如 https://www.bing.com)',
-    'file': '本地静态文件目录 (如 /var/www)',
+    'none': tr('不伪装 (返回 404 Not Found)'),
+    'proxy': tr('反向代理一个网站 (如 https://www.bing.com)'),
+    'file': tr('本地静态文件目录 (如 /var/www)'),
 }
 DEFAULT_MASQUERADE_DIR = "/var/www"
 DEFAULT_BANDWIDTH = 1000
@@ -33,7 +35,7 @@ def masquerade_value(kind, value=None):
 class Hysteria2(Protocol):
     key = 'hysteria2'
     name = 'Hysteria2'
-    description = 'Hysteria2 协议 - 专为不稳定网络优化'
+    description = tr('Hysteria2 协议 - 专为不稳定网络优化')
     listener_name = 'hy2-in'
     listener_type = 'hysteria2'
     security_modes = ('tls',)
@@ -71,24 +73,24 @@ class Hysteria2(Protocol):
             return values.get('masquerade_kind')
 
         return [
-            forms.secret_field('username', '用户名'),
-            forms.secret_field('password', '密码'),
-            forms.Field('up_mbps', '服务器上行带宽 (Mbps)', 'int', default=DEFAULT_BANDWIDTH, check=forms.min_one,
-                        help="按服务器实际带宽填写"),
-            forms.Field('down_mbps', '服务器下行带宽 (Mbps)', 'int', default=DEFAULT_BANDWIDTH, check=forms.min_one),
-            forms.Field('ignore_client_bandwidth', '忽略客户端带宽', 'bool', default=False,
-                        help="ignore-client-bandwidth: 不按客户端设置的带宽发送, 始终使用 BBR"),
+            forms.secret_field('username', tr('用户名')),
+            forms.secret_field('password', tr('密码')),
+            forms.Field('up_mbps', tr('服务器上行带宽 (Mbps)'), 'int', default=DEFAULT_BANDWIDTH, check=forms.min_one,
+                        help=tr('按服务器实际带宽填写')),
+            forms.Field('down_mbps', tr('服务器下行带宽 (Mbps)'), 'int', default=DEFAULT_BANDWIDTH, check=forms.min_one),
+            forms.Field('ignore_client_bandwidth', tr('忽略客户端带宽'), 'bool', default=False,
+                        help=tr('ignore-client-bandwidth: 不按客户端设置的带宽发送, 始终使用 BBR')),
             forms.bbr_profile_field(),
-            forms.Field('obfs', 'QUIC 混淆 (Salamander)', 'bool', default=False,
-                        help="启用后不能使用 HTTP/3 伪装"),
-            forms.Field('obfs_password', '混淆密码', placeholder=forms.RANDOM_PLACEHOLDER, visible=obfs_on),
-            forms.Field('masquerade_kind', 'HTTP/3 伪装', 'select', default='none',
+            forms.Field('obfs', tr('QUIC 混淆 (Salamander)'), 'bool', default=False,
+                        help=tr('启用后不能使用 HTTP/3 伪装')),
+            forms.Field('obfs_password', tr('混淆密码'), placeholder=forms.RANDOM_PLACEHOLDER, visible=obfs_on),
+            forms.Field('masquerade_kind', tr('HTTP/3 伪装'), 'select', default='none',
                         choices=list(MASQUERADE_LABELS.items()), visible=lambda values: not obfs_on(values),
-                        help="浏览器等普通客户端访问时看到的内容"),
-            forms.Field('masquerade_url', '伪装网址', required=True, placeholder="https://www.bing.com",
+                        help=tr('浏览器等普通客户端访问时看到的内容')),
+            forms.Field('masquerade_url', tr('伪装网址'), required=True, placeholder="https://www.bing.com",
                         visible=lambda values: not obfs_on(values) and kind(values) == 'proxy',
                         check=lambda v, values, ctx: validators.http_url_error(v)),
-            forms.Field('masquerade_dir', '静态文件目录', default=DEFAULT_MASQUERADE_DIR, required=True,
+            forms.Field('masquerade_dir', tr('静态文件目录'), default=DEFAULT_MASQUERADE_DIR, required=True,
                         visible=lambda values: not obfs_on(values) and kind(values) == 'file'),
         ]
 
@@ -111,11 +113,11 @@ class Hysteria2(Protocol):
 
     def _validate(self, opts):
         errors = []
-        for key, label in (('username', "用户名"), ('password', "密码")):
+        for key, label in (('username', tr('用户名')), ('password', tr('密码'))):
             error = credential_error(opts.get(key), label)
             if error:
                 errors.append(error)
-        for key, label in (('up_mbps', "上行带宽"), ('down_mbps', "下行带宽")):
+        for key, label in (('up_mbps', tr('上行带宽')), ('down_mbps', tr('下行带宽'))):
             error = validators.int_range_error(opts.get(key), minimum=1)
             if error:
                 errors.append(f"{label}: {error}")
@@ -125,7 +127,7 @@ class Hysteria2(Protocol):
             if error:
                 errors.append(error)
         if opts.get('obfs_type') and masquerade:
-            errors.append("启用 QUIC 混淆后不能使用 HTTP/3 伪装")
+            errors.append(tr('启用 QUIC 混淆后不能使用 HTTP/3 伪装'))
         return errors
 
     def build_listener(self, opts):
@@ -184,22 +186,22 @@ class Hysteria2(Protocol):
         uris = [build_uri('hysteria2', opts['password'], proxy['server'], opts['port'], params, name)]
 
         notes = [note for note in (security.self_signed_warning(sec), security.ech_note(sec)) if note]
-        notes.append("客户端配置中的 up/down 是客户端视角(客户端上行 = 服务器下行), 建议设置为实际带宽的 80-90%")
+        notes.append(tr('客户端配置中的 up/down 是客户端视角(客户端上行 = 服务器下行), 建议设置为实际带宽的 80-90%'))
         # Hysteria2 主要使用 UDP, 同时开放 TCP 以防万一
         return ClientArtifacts("Hysteria2", [proxy], uris, notes=notes, firewall=('tcp', 'udp'))
 
     def summary(self, opts):
         result = security.summary(opts['security'])
         result.update({
-            "端口": opts['port'],
-            "用户名": opts['username'],
-            "密码": opts['password'],
-            "上行带宽": f"{opts['up_mbps']} Mbps",
-            "下行带宽": f"{opts['down_mbps']} Mbps",
-            "忽略客户端带宽": "是" if opts['ignore_client_bandwidth'] else "否",
-            "BBR 激进程度": opts['bbr_profile'] or "standard",
-            "QUIC 混淆": (f"已启用 ({opts['obfs_type']}), 密码 {opts['obfs_password']}"
-                        if opts['obfs_type'] else "未启用"),
-            "HTTP/3 伪装": opts['masquerade'] or "未启用 (返回 404)",
+            tr('端口'): opts['port'],
+            tr('用户名'): opts['username'],
+            tr('密码'): opts['password'],
+            tr('上行带宽'): f"{opts['up_mbps']} Mbps",
+            tr('下行带宽'): f"{opts['down_mbps']} Mbps",
+            tr('忽略客户端带宽'): tr('是') if opts['ignore_client_bandwidth'] else tr('否'),
+            tr('BBR 激进程度'): opts['bbr_profile'] or "standard",
+            tr('QUIC 混淆'): (tr('已启用 ({v0}), 密码 {v1}').format(v0=opts['obfs_type'], v1=opts['obfs_password'])
+                        if opts['obfs_type'] else tr('未启用')),
+            tr('HTTP/3 伪装'): opts['masquerade'] or tr('未启用 (返回 404)'),
         })
         return result

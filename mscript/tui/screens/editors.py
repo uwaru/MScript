@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 from rich.text import Text
 from textual import on
 from textual.binding import Binding
@@ -31,11 +33,11 @@ class FormScreen(Screen):
     """
 
     BINDINGS = [
-        Binding('escape', 'app.pop_screen', '返回'),
-        Binding('ctrl+s', 'save', '保存'),
+        Binding('escape', 'app.pop_screen', tr('返回')),
+        Binding('ctrl+s', 'save', tr('保存')),
     ]
-    SAVE_LABEL = "保存到草稿"
-    SAVED_MESSAGE = "已保存到草稿, 在「配置模块」中按 a 应用修改"
+    SAVE_LABEL = tr('保存到草稿')
+    SAVED_MESSAGE = tr('已保存到草稿, 在「配置模块」中按 a 应用修改')
 
     def __init__(self, title, fields, values=None, on_save=None, description='', form_ctx=None, saved_message=None,
                  save_label=None):
@@ -61,7 +63,7 @@ class FormScreen(Screen):
         with Horizontal(classes='buttons'):
             yield from self.extra_buttons()
             yield Button(self.SAVE_LABEL, variant='primary', id='save')
-            yield Button("取消", id='cancel')
+            yield Button(tr('取消'), id='cancel')
         yield Footer()
 
     def extra_buttons(self):
@@ -91,7 +93,7 @@ class FormScreen(Screen):
         """校验表单, 通过时返回显示中的字段的取值, 否则返回 None"""
         errors = self.form.validate_all()
         if errors:
-            self.show_errors("表单中有错误, 请按提示修改")
+            self.show_errors(tr('表单中有错误, 请按提示修改'))
             return None
         self.show_errors(None)
         return self.form.visible_values()
@@ -117,8 +119,8 @@ class YamlEditScreen(Screen):
     """
 
     BINDINGS = [
-        Binding('escape', 'app.pop_screen', '返回'),
-        Binding('ctrl+s', 'save', '保存'),
+        Binding('escape', 'app.pop_screen', tr('返回')),
+        Binding('ctrl+s', 'save', tr('保存')),
     ]
 
     def __init__(self, title, text, on_save, description=''):
@@ -132,13 +134,13 @@ class YamlEditScreen(Screen):
     def compose(self):
         yield header()
         yield Static(self.title_text, classes='screen-title')
-        yield Static(self.description or "直接编辑 YAML, Ctrl+S 保存到草稿; 以 # 开头的行是注释", classes='hint',
+        yield Static(self.description or tr('直接编辑 YAML, Ctrl+S 保存到草稿; 以 # 开头的行是注释'), classes='hint',
                      markup=False)
         yield TextArea(self.text, id='editor', show_line_numbers=True, tab_behavior='indent')
         yield Static('', id='yaml-errors', classes='form-error', markup=False)
         with Horizontal(classes='buttons'):
-            yield Button("保存到草稿", variant='primary', id='save')
-            yield Button("取消", id='cancel')
+            yield Button(tr('保存到草稿'), variant='primary', id='save')
+            yield Button(tr('取消'), id='cancel')
         yield Footer()
 
     def on_mount(self):
@@ -163,11 +165,11 @@ class YamlEditScreen(Screen):
         try:
             data = yamlio.loads(text)
         except ConfigError as e:
-            self.show_errors(f"YAML 格式错误: {e}")
+            self.show_errors(tr('YAML 格式错误: {e}').format(e=e))
             return
         errors = self.on_save(data)
         if errors:
             self.show_errors(errors)
             return
         self.app.pop_screen()
-        self.app.notify("已保存到草稿, 在「配置模块」中按 a 应用修改")
+        self.app.notify(tr('已保存到草稿, 在「配置模块」中按 a 应用修改'))

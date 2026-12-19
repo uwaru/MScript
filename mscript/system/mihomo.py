@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 import gzip
 import json
 import os
@@ -33,10 +35,10 @@ def latest_version(timeout=15, fetch=None):
     try:
         data = json.loads(fetch(LATEST_RELEASE_API, timeout=timeout))
     except ValueError as e:
-        raise DownloadError(f"无法解析 GitHub 返回的版本信息: {e}") from e
+        raise DownloadError(tr('无法解析 GitHub 返回的版本信息: {e}').format(e=e)) from e
     version = data.get("tag_name") if isinstance(data, dict) else None
     if not version:
-        raise DownloadError("获取 mihomo 版本号失败")
+        raise DownloadError(tr('获取 mihomo 版本号失败'))
     return version
 
 
@@ -57,20 +59,20 @@ def install_binary(paths, bin_arch, level, runner=DEFAULT_RUNNER, reporter=NULL_
         str | None: 安装的版本号, 跳过时为 None
     """
     if runner.which("mihomo"):
-        reporter.success("已检测到 mihomo,跳过安装步骤")
+        reporter.success(tr('已检测到 mihomo,跳过安装步骤'))
         return None
 
     downloader = downloader or net.download
-    reporter.step("安装 mihomo")
+    reporter.step(tr('安装 mihomo'))
     version = version or latest_version()
     with tempfile.TemporaryDirectory(prefix="mscript-") as tmp:
         archive = Path(tmp) / "mihomo.gz"
         name = asset_name(bin_arch, level, version)
-        reporter.info(f"下载 {name} ...")
+        reporter.info(tr('下载 {name} ...').format(name=name))
         try:
             downloader(RELEASE_URL.format(version=version, name=name), archive, progress=reporter.progress)
         except DownloadError:
-            reporter.warn(f"下载 {level} 版本失败, 尝试 compatible 版本...")
+            reporter.warn(tr('下载 {level} 版本失败, 尝试 compatible 版本...').format(level=level))
             name = asset_name(bin_arch, level, version, compatible=True)
             downloader(RELEASE_URL.format(version=version, name=name), archive, progress=reporter.progress)
 
@@ -79,12 +81,12 @@ def install_binary(paths, bin_arch, level, runner=DEFAULT_RUNNER, reporter=NULL_
             with gzip.open(archive, 'rb') as src, open(binary, 'wb') as dst:
                 shutil.copyfileobj(src, dst)
         except (OSError, EOFError) as e:
-            raise DownloadError(f"解压 {name} 失败: {e}") from e
+            raise DownloadError(tr('解压 {name} 失败: {e}').format(name=name, e=e)) from e
         os.chmod(binary, 0o755)
         paths.mihomo_bin.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(binary), str(paths.mihomo_bin))
 
-    reporter.success(f"mihomo {version} 安装完成")
+    reporter.success(tr('mihomo {version} 安装完成').format(version=version))
     return version
 
 
@@ -146,7 +148,7 @@ def generate(*args, paths, runner=DEFAULT_RUNNER, reporter=NULL_REPORTER):
 
     for prefix in candidates:
         if prefix[0] == "docker":
-            reporter.info("通过 mihomo Docker 镜像生成(首次需要拉取镜像)...")
+            reporter.info(tr('通过 mihomo Docker 镜像生成(首次需要拉取镜像)...'))
         try:
             result = runner.run(prefix + ["generate", *args], timeout=300)
         except CommandError:
@@ -154,7 +156,7 @@ def generate(*args, paths, runner=DEFAULT_RUNNER, reporter=NULL_REPORTER):
         if result.ok and result.stdout.strip():
             return result.stdout
 
-    raise KeygenError("没有可用的密钥生成方式, 需要 mihomo、MScriptKeypairRust 或 Docker 之一")
+    raise KeygenError(tr('没有可用的密钥生成方式, 需要 mihomo、MScriptKeypairRust 或 Docker 之一'))
 
 
 def reality_keypair(paths, runner=DEFAULT_RUNNER, reporter=NULL_REPORTER):

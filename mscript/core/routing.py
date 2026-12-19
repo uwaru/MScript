@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -55,16 +57,15 @@ class RoutePlan:
     def summary(self):
         lines = []
         if self.group:
-            lines.append(f"新建代理组 {self.group['name']} ({self.group['type']}): "
-                         f"{', '.join(self.group.get('proxies') or [])}")
-        lines += [f"新增规则集合 {name}: {entry.get('url') or entry.get('path') or ''}"
+            lines.append(tr('新建代理组 {v0} ({v1}): {v2}').format(v0=self.group['name'], v1=self.group['type'], v2=', '.join(self.group.get('proxies') or [])))
+        lines += [tr('新增规则集合 {name}: {v0}').format(name=name, v0=entry.get('url') or entry.get('path') or '')
                   for name, entry in self.providers.items()]
-        lines += [f"使用已有规则集合 {name}" for name in self.reused]
-        where = "最前面" if self.position == 'top' else "MATCH 之前"
-        lines += [f"新增规则({where}) {line}" for line in self.rules]
-        lines += [f"已存在, 跳过 {line}" for line in self.duplicates]
+        lines += [tr('使用已有规则集合 {name}').format(name=name) for name in self.reused]
+        where = tr('最前面') if self.position == 'top' else tr('MATCH 之前')
+        lines += [tr('新增规则({where}) {line}').format(where=where, line=line) for line in self.rules]
+        lines += [tr('已存在, 跳过 {line}').format(line=line) for line in self.duplicates]
         if self.final_rule:
-            lines.append(f"新增兜底规则 {self.final_rule}")
+            lines.append(tr('新增兜底规则 {final_rule}').format(final_rule=self.final_rule))
         return lines
 
 
@@ -99,7 +100,7 @@ def plan_route(session, request):
         try:
             preset = rulesets.preset(name)
         except KeyError:
-            errors.append(f"没有预设规则集合 {name}")
+            errors.append(tr('没有预设规则集合 {name}').format(name=name))
             continue
         if name in existing:
             plan.reused.append(name)
@@ -108,7 +109,7 @@ def plan_route(session, request):
         selected.append((name, preset.ip))
     for name in request.providers:
         if name not in existing:
-            errors.append(f"规则集合 {name} 不存在")
+            errors.append(tr('规则集合 {name} 不存在').format(name=name))
             continue
         plan.reused.append(name)
         selected.append((name, (existing[name] or {}).get('behavior') == 'ipcidr'))
@@ -117,7 +118,7 @@ def plan_route(session, request):
         name = (custom.get('name') or '').strip()
         error = rulesets.name_error(name, set(existing) | set(plan.providers))
         if error:
-            errors.append(f"自定义规则集合: {error}")
+            errors.append(tr('自定义规则集合: {error}').format(error=error))
         else:
             behavior = custom.get('behavior') or 'domain'
             plan.providers[name] = rulesets.provider_entry(
@@ -125,26 +126,26 @@ def plan_route(session, request):
                 proxy=request.download_proxy)
             selected.append((name, behavior == 'ipcidr'))
     if not selected:
-        errors.append("至少选择一个规则集合")
+        errors.append(tr('至少选择一个规则集合'))
 
     targets = set(session.targets())
     if request.target == NEW_GROUP:
         group = request.new_group or {}
         if not group.get('name'):
-            errors.append("新建代理组需要名称")
+            errors.append(tr('新建代理组需要名称'))
         elif group['name'] in targets or group['name'] in rule_lib.BUILTIN_TARGETS:
-            errors.append(f"名称 {group['name']} 已被使用")
+            errors.append(tr('名称 {v0} 已被使用').format(v0=group['name']))
         plan.group = group
         target = group.get('name')
     else:
         target = request.target
         if target not in targets and target not in rule_lib.BUILTIN_TARGETS:
-            errors.append(f"出站 {target} 不存在")
+            errors.append(tr('出站 {target} 不存在').format(target=target))
 
     listeners = set(session.listener_names())
     for name in request.inbounds:
         if name not in listeners:
-            errors.append(f"入站 {name} 不存在")
+            errors.append(tr('入站 {name} 不存在').format(name=name))
     if errors:
         raise ValidationError(errors)
 
@@ -198,7 +199,7 @@ class TargetSummary:
 def describe_rule(rule):
     """规则的简短说明(不含出站), 如 'RULE-SET geosite-openai'"""
     if rule.type == 'MATCH':
-        return "其余所有流量(MATCH)"
+        return tr('其余所有流量(MATCH)')
     text = f"{rule.type} {rule.payload}"
     if rule.params:
         text += f" ({', '.join(rule.params)})"
@@ -210,17 +211,17 @@ def target_info(session, name):
     group = session.get_plain('proxy-groups', name)
     if group is not None:
         members = list(group.get('proxies') or [])
-        members += [f"集合 {provider}" for provider in group.get('use') or []]
+        members += [tr('集合 {provider}').format(provider=provider) for provider in group.get('use') or []]
         if group.get('include-all') or group.get('include-all-proxies'):
-            members.append("所有代理")
-        return 'group', f"代理组 · {group.get('type', '')}", members
+            members.append(tr('所有代理'))
+        return 'group', tr('代理组 · {v0}').format(v0=group.get('type', '')), members
     proxy = session.get_plain('proxies', name)
     if proxy is not None:
         address = f" {proxy.get('server')}:{proxy.get('port')}" if proxy.get('server') else ''
-        return 'proxy', f"代理 · {proxy.get('type', '')}{address}", []
+        return 'proxy', tr('代理 · {v0}{address}').format(v0=proxy.get('type', ''), address=address), []
     if name in rule_lib.BUILTIN_TARGETS:
-        return 'builtin', {'DIRECT': "直连", 'REJECT': "拒绝", 'REJECT-DROP': "静默丢弃"}.get(name, "内置"), []
-    return 'missing', "不存在", []
+        return 'builtin', {'DIRECT': tr('直连'), 'REJECT': tr('拒绝'), 'REJECT-DROP': tr('静默丢弃')}.get(name, tr('内置')), []
+    return 'missing', tr('不存在'), []
 
 
 def summarize(session):
@@ -237,7 +238,7 @@ def summarize(session):
         except ValueError:
             continue
         if rule.type == 'SUB-RULE':
-            name, kind, detail, members = rule.target, 'sub-rule', "子规则", []
+            name, kind, detail, members = rule.target, 'sub-rule', tr('子规则'), []
         else:
             name = rule.target
             kind, detail, members = target_info(session, name)

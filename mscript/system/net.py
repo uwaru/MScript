@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 import os
 import urllib.error
 import urllib.request
@@ -30,9 +32,9 @@ def http_get(url, timeout=15, headers=None):
         with urllib.request.urlopen(_request(url, headers), timeout=timeout) as response:
             return response.read()
     except urllib.error.HTTPError as e:
-        raise DownloadError(f"请求 {url} 失败: HTTP {e.code}") from e
+        raise DownloadError(tr('请求 {url} 失败: HTTP {code}').format(url=url, code=e.code)) from e
     except (urllib.error.URLError, OSError, ValueError) as e:
-        raise DownloadError(f"请求 {url} 失败: {getattr(e, 'reason', e)}") from e
+        raise DownloadError(tr('请求 {url} 失败: {v0}').format(url=url, v0=getattr(e, 'reason', e))) from e
 
 
 def http_get_text(url, timeout=15, headers=None):
@@ -67,9 +69,9 @@ def download(url, dest, timeout=30, progress=None, headers=None):
         os.replace(part, dest)
         return dest
     except urllib.error.HTTPError as e:
-        raise DownloadError(f"下载 {url} 失败: HTTP {e.code}") from e
+        raise DownloadError(tr('下载 {url} 失败: HTTP {code}').format(url=url, code=e.code)) from e
     except (urllib.error.URLError, OSError, ValueError) as e:
-        raise DownloadError(f"下载 {url} 失败: {getattr(e, 'reason', e)}") from e
+        raise DownloadError(tr('下载 {url} 失败: {v0}').format(url=url, v0=getattr(e, 'reason', e))) from e
     finally:
         if part.exists():
             try:
@@ -93,6 +95,6 @@ def http_request(method, url, body=None, headers=None, timeout=10):
             return response.read()
     except urllib.error.HTTPError as e:
         detail = e.read().decode('utf-8', errors='replace').strip() if e.fp else ''
-        raise DownloadError(f"请求 {url} 失败: HTTP {e.code} {detail}".rstrip()) from e
+        raise DownloadError(tr('请求 {url} 失败: HTTP {code} {detail}').format(url=url, code=e.code, detail=detail).rstrip()) from e
     except (urllib.error.URLError, OSError, ValueError) as e:
-        raise DownloadError(f"请求 {url} 失败: {getattr(e, 'reason', e)}") from e
+        raise DownloadError(tr('请求 {url} 失败: {v0}').format(url=url, v0=getattr(e, 'reason', e))) from e

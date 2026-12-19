@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 from .. import forms, gen, validators
 from .base import ClientArtifacts, Protocol, credential_error
 
-TRANSPORTS = {'TCP': 'TCP', 'UDP': 'UDP (推荐)'}
+TRANSPORTS = {'TCP': 'TCP', 'UDP': tr('UDP (推荐)')}
 MULTIPLEXING_LEVELS = {
-    'MULTIPLEXING_OFF': '关闭',
-    'MULTIPLEXING_LOW': '低',
-    'MULTIPLEXING_MIDDLE': '中',
-    'MULTIPLEXING_HIGH': '高',
+    'MULTIPLEXING_OFF': tr('关闭'),
+    'MULTIPLEXING_LOW': tr('低'),
+    'MULTIPLEXING_MIDDLE': tr('中'),
+    'MULTIPLEXING_HIGH': tr('高'),
 }
 DEFAULT_USERNAME = 'user1'
 DEFAULT_MULTIPLEXING = 'MULTIPLEXING_LOW'
@@ -19,7 +21,7 @@ DEFAULT_MULTIPLEXING = 'MULTIPLEXING_LOW'
 class Mieru(Protocol):
     key = 'mieru'
     name = 'Mieru'
-    description = 'Mieru 协议 - 简单轻量的代理协议'
+    description = tr('Mieru 协议 - 简单轻量的代理协议')
     listener_name = 'mieru-in-1'
     listener_type = 'mieru'
 
@@ -44,15 +46,15 @@ class Mieru(Protocol):
 
     def extra_fields(self):
         return [
-            forms.Field('mieru_transport', '传输协议', 'select', default='UDP', choices=list(TRANSPORTS.items())),
-            forms.Field('username', '用户名', default=DEFAULT_USERNAME, required=True),
-            forms.secret_field('password', '密码'),
-            forms.Field('traffic_pattern', 'traffic-pattern', placeholder="留空不使用",
-                        help="调整流量特征的 base64 字符串, 服务端与客户端需相同",
+            forms.Field('mieru_transport', tr('传输协议'), 'select', default='UDP', choices=list(TRANSPORTS.items())),
+            forms.Field('username', tr('用户名'), default=DEFAULT_USERNAME, required=True),
+            forms.secret_field('password', tr('密码')),
+            forms.Field('traffic_pattern', 'traffic-pattern', placeholder=tr('留空不使用'),
+                        help=tr('调整流量特征的 base64 字符串, 服务端与客户端需相同'),
                         check=lambda v, values, ctx: validators.base64_error(v)),
-            forms.Field('user_hint_mandatory', '拒绝不发送 user hint 的客户端', 'bool', default=False,
-                        help="user-hint-is-mandatory, 需要较新的客户端"),
-            forms.Field('multiplexing', '客户端多路复用级别', 'select', default=DEFAULT_MULTIPLEXING,
+            forms.Field('user_hint_mandatory', tr('拒绝不发送 user hint 的客户端'), 'bool', default=False,
+                        help=tr('user-hint-is-mandatory, 需要较新的客户端')),
+            forms.Field('multiplexing', tr('客户端多路复用级别'), 'select', default=DEFAULT_MULTIPLEXING,
                         choices=list(MULTIPLEXING_LEVELS.items())),
         ]
 
@@ -68,8 +70,8 @@ class Mieru(Protocol):
     def _validate(self, opts):
         errors = []
         if opts.get('transport') not in TRANSPORTS:
-            errors.append("传输协议只能是 TCP 或 UDP")
-        for key, label in (('username', "用户名"), ('password', "密码")):
+            errors.append(tr('传输协议只能是 TCP 或 UDP'))
+        for key, label in (('username', tr('用户名')), ('password', tr('密码'))):
             error = credential_error(opts.get(key), label)
             if error:
                 errors.append(error)
@@ -78,7 +80,7 @@ class Mieru(Protocol):
             if error:
                 errors.append(error)
         if opts.get('multiplexing') not in MULTIPLEXING_LEVELS:
-            errors.append("客户端多路复用级别无效")
+            errors.append(tr('客户端多路复用级别无效'))
         return errors
 
     def build_listener(self, opts):
@@ -113,16 +115,16 @@ class Mieru(Protocol):
         }
         if opts['traffic_pattern']:
             proxy['traffic-pattern'] = opts['traffic_pattern']
-        notes = ["Mieru 协议不支持分享链接, 请在客户端手动添加节点配置"]
+        notes = [tr('Mieru 协议不支持分享链接, 请在客户端手动添加节点配置')]
         return ClientArtifacts("Mieru", [proxy], notes=notes, firewall=(transport.lower(),))
 
     def summary(self, opts):
         return {
-            "传输协议": opts['transport'],
-            "端口": opts['port'],
-            "用户名": opts['username'],
-            "密码": opts['password'],
-            "traffic-pattern": opts['traffic_pattern'] or "未使用",
-            "强制 user hint": "是" if opts['user_hint_mandatory'] else "否",
-            "客户端多路复用": opts['multiplexing'],
+            tr('传输协议'): opts['transport'],
+            tr('端口'): opts['port'],
+            tr('用户名'): opts['username'],
+            tr('密码'): opts['password'],
+            "traffic-pattern": opts['traffic_pattern'] or tr('未使用'),
+            tr('强制 user hint'): tr('是') if opts['user_hint_mandatory'] else tr('否'),
+            tr('客户端多路复用'): opts['multiplexing'],
         }

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 from ...system.report import NULL_REPORTER
 from ..dialogs import ConfirmDialog
 
@@ -24,11 +26,11 @@ def delete_node(screen, ctx, name, on_done=None):
 
     def finished(removed, restarted):
         if not removed:
-            screen.notify(f"没有找到节点 {name}", severity='warning')
+            screen.notify(tr('没有找到节点 {name}').format(name=name), severity='warning')
         elif restarted is False:
-            screen.notify(f"已删除 {name}, 但服务重启失败, 请手动重启 mihomo", severity='warning')
+            screen.notify(tr('已删除 {name}, 但服务重启失败, 请手动重启 mihomo').format(name=name), severity='warning')
         else:
-            screen.notify(f"已删除 {name}" + (", 服务已重启" if restarted else ""))
+            screen.notify(tr('已删除 {name}').format(name=name) + (tr(', 服务已重启') if restarted else ""))
         if on_done:
             on_done()
 
@@ -37,5 +39,5 @@ def delete_node(screen, ctx, name, on_done=None):
             screen.run_worker(run, thread=True, exclusive=True, group='delete-node')
 
     screen.app.push_screen(ConfirmDialog(
-        "删除节点", f"确认从 config.yaml 中删除节点 {name}?\n证书文件不会删除(可能仍被其它节点使用)。",
-        "删除", danger=True), confirmed)
+        tr('删除节点'), tr('确认从 config.yaml 中删除节点 {name}?\n证书文件不会删除(可能仍被其它节点使用)。').format(name=name),
+        tr('删除'), danger=True), confirmed)

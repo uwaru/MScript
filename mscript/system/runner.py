@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -59,16 +61,16 @@ class Runner:
             proc = subprocess.run(args, input=input, cwd=cwd, env=env, timeout=timeout, stdout=stdout,
                                   stderr=stderr, text=True, encoding='utf-8', errors='replace')
         except FileNotFoundError as e:
-            raise CommandError(f"找不到命令: {args[0]}", args) from e
+            raise CommandError(tr('找不到命令: {v0}').format(v0=args[0]), args) from e
         except subprocess.TimeoutExpired as e:
             output = e.output if isinstance(e.output, str) else ''
-            raise CommandError(f"命令执行超时({timeout} 秒): {_format(args)}", args, output=output) from e
+            raise CommandError(tr('命令执行超时({timeout} 秒): {v0}').format(timeout=timeout, v0=_format(args)), args, output=output) from e
         except OSError as e:
-            raise CommandError(f"无法执行 {args[0]}: {e}", args) from e
+            raise CommandError(tr('无法执行 {v0}: {e}').format(v0=args[0], e=e), args) from e
 
         result = Result(args, proc.returncode, proc.stdout or '', proc.stderr or '')
         if check and not result.ok:
-            raise CommandError(f"命令执行失败(退出码 {result.returncode}): {_format(args)}",
+            raise CommandError(tr('命令执行失败(退出码 {returncode}): {v0}').format(returncode=result.returncode, v0=_format(args)),
                                args, result.returncode, result.output)
         return result
 
@@ -87,7 +89,7 @@ class Runner:
             proc = subprocess.Popen(args, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                     encoding='utf-8', errors='replace', bufsize=1)
         except OSError as e:
-            raise CommandError(f"无法执行 {args[0]}: {e}", args) from e
+            raise CommandError(tr('无法执行 {v0}: {e}').format(v0=args[0], e=e), args) from e
         return LineStream(proc)
 
 

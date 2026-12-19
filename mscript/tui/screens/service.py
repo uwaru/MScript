@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 import re
 
 from rich.text import Text
@@ -60,13 +62,13 @@ def log_line(line, query=''):
 
 
 class ServiceScreen(Screen):
-    SUB_TITLE = "服务管理"
+    SUB_TITLE = tr('服务管理')
     BINDINGS = [
-        Binding('escape', 'app.pop_screen', '返回'),
-        Binding('r', 'refresh', '刷新'),
-        Binding('t', 'restart', '重启服务'),
-        Binding('l', 'logs', '实时日志'),
-        Binding('u', 'uninstall', '卸载'),
+        Binding('escape', 'app.pop_screen', tr('返回')),
+        Binding('r', 'refresh', tr('刷新')),
+        Binding('t', 'restart', tr('重启服务')),
+        Binding('l', 'logs', tr('实时日志')),
+        Binding('u', 'uninstall', tr('卸载')),
     ]
 
     def __init__(self, ctx):
@@ -75,15 +77,15 @@ class ServiceScreen(Screen):
 
     def compose(self):
         yield header()
-        yield Static("服务管理", classes='screen-title')
+        yield Static(tr('服务管理'), classes='screen-title')
         yield Static(id='info', classes='panel')
         with VerticalScroll(id='output-box'):
             yield Static(id='output', markup=False)
         with Horizontal(classes='buttons'):
-            yield Button("刷新", id='refresh')
-            yield Button("重启服务", variant='primary', id='restart')
-            yield Button("实时日志", id='logs')
-            yield Button("卸载", variant='error', id='uninstall')
+            yield Button(tr('刷新'), id='refresh')
+            yield Button(tr('重启服务'), variant='primary', id='restart')
+            yield Button(tr('实时日志'), id='logs')
+            yield Button(tr('卸载'), variant='error', id='uninstall')
         yield Footer()
 
     def on_mount(self):
@@ -97,7 +99,7 @@ class ServiceScreen(Screen):
     def action_refresh(self):
         method, running, version = self.ctx.service_info()
         result = service.status(method, self.ctx.runner) if method else None
-        output = result.output if result else "未检测到 mihomo 部署"
+        output = result.output if result else tr('未检测到 mihomo 部署')
         self.app.call_from_thread(self._show, status_text(method, running, version, self.ctx.paths.config_file),
                                   output)
 
@@ -108,7 +110,7 @@ class ServiceScreen(Screen):
     def action_restart(self):
         method = self.ctx.deployment()
         if not method:
-            self.notify("未检测到 mihomo 部署", severity='warning')
+            self.notify(tr('未检测到 mihomo 部署'), severity='warning')
             return
 
         def run():
@@ -117,16 +119,16 @@ class ServiceScreen(Screen):
 
         def done(ok):
             if ok:
-                self.notify("服务重启成功")
+                self.notify(tr('服务重启成功'))
             else:
-                self.notify("服务重启失败, 请查看日志", severity='error')
+                self.notify(tr('服务重启失败, 请查看日志'), severity='error')
             self.action_refresh()
 
         def confirmed(ok):
             if ok:
                 self.run_worker(run, thread=True, exclusive=True, group='service-restart')
 
-        self.app.push_screen(ConfirmDialog("重启服务", "确认重启 Mihomo 服务?", "重启"), confirmed)
+        self.app.push_screen(ConfirmDialog(tr('重启服务'), tr('确认重启 Mihomo 服务?'), tr('重启')), confirmed)
 
     def action_logs(self):
         self.app.push_screen(LogScreen(self.ctx))
@@ -145,8 +147,8 @@ class ServiceScreen(Screen):
 
 
 class UninstallScreen(Screen):
-    SUB_TITLE = "卸载"
-    BINDINGS = [Binding('escape', 'back', '返回')]
+    SUB_TITLE = tr('卸载')
+    BINDINGS = [Binding('escape', 'back', tr('返回'))]
 
     def __init__(self, ctx, plan, choice):
         super().__init__()
@@ -157,11 +159,11 @@ class UninstallScreen(Screen):
 
     def compose(self):
         yield header()
-        yield Static("卸载 Mihomo", classes='screen-title')
-        yield Static("正在卸载...", id='state', classes='panel')
+        yield Static(tr('卸载 Mihomo'), classes='screen-title')
+        yield Static(tr('正在卸载...'), id='state', classes='panel')
         yield RichLog(id='log', wrap=True, markup=False)
         with Horizontal(classes='buttons'):
-            yield Button("返回首页", id='back', disabled=True)
+            yield Button(tr('返回首页'), id='back', disabled=True)
         yield Footer()
 
     def on_mount(self):
@@ -175,22 +177,22 @@ class UninstallScreen(Screen):
                               remove_cert_domains=self.choice['domains'])
             ok = True
         except Exception as e:
-            reporter.error(f"卸载失败: {e}")
+            reporter.error(tr('卸载失败: {e}').format(e=e))
             ok = False
         if ok:
-            reporter.info(f"acme.sh 本身没有删除; 需要时可执行: {self.ctx.paths.acme_sh} --uninstall")
+            reporter.info(tr('acme.sh 本身没有删除; 需要时可执行: {acme_sh} --uninstall').format(acme_sh=self.ctx.paths.acme_sh))
         self.app.call_from_thread(self.finish, ok)
 
     def finish(self, ok):
         self.running = False
-        message, style = ("卸载完成", 'bold green') if ok else ("卸载未完成, 详见日志", 'bold red')
+        message, style = (tr('卸载完成'), 'bold green') if ok else (tr('卸载未完成, 详见日志'), 'bold red')
         self.query_one('#state', Static).update(Text(message, style=style))
         self.query_one('#back', Button).disabled = False
 
     @on(Button.Pressed, '#back')
     def action_back(self):
         if self.running:
-            self.notify("卸载进行中, 请等待完成", severity='warning')
+            self.notify(tr('卸载进行中, 请等待完成'), severity='warning')
         else:
             back_to_dashboard(self.app)
 
@@ -198,13 +200,13 @@ class UninstallScreen(Screen):
 class LogScreen(Screen):
     """实时日志(journalctl -f / docker logs -f): 按等级着色, 筛选, 暂停, 只看警告和错误"""
 
-    SUB_TITLE = "实时日志"
+    SUB_TITLE = tr('实时日志')
     BINDINGS = [
-        Binding('escape', 'back', '返回'),
-        Binding('slash', 'search', '筛选'),
-        Binding('p', 'pause', '暂停/继续'),
-        Binding('w', 'warnings', '只看警告'),
-        Binding('c', 'clear', '清屏'),
+        Binding('escape', 'back', tr('返回')),
+        Binding('slash', 'search', tr('筛选')),
+        Binding('p', 'pause', tr('暂停/继续')),
+        Binding('w', 'warnings', tr('只看警告')),
+        Binding('c', 'clear', tr('清屏')),
     ]
     MAX_LINES = 5000
 
@@ -222,7 +224,7 @@ class LogScreen(Screen):
         yield header()
         with Horizontal(id='log-bar'):
             yield Static(id='log-status')
-            yield Input(placeholder="/ 筛选: 输入关键字, 如域名、IP、出站名", id='log-filter')
+            yield Input(placeholder=tr('/ 筛选: 输入关键字, 如域名、IP、出站名'), id='log-filter')
         yield RichLog(id='log', wrap=True, markup=False, max_lines=self.MAX_LINES)
         yield Footer()
 
@@ -232,7 +234,7 @@ class LogScreen(Screen):
         log = self.query_one('#log', RichLog)
         log.focus()
         if not method:
-            log.write(Text("未检测到 mihomo 部署", style='yellow'))
+            log.write(Text(tr('未检测到 mihomo 部署'), style='yellow'))
             return
         log.write(Text(" ".join(service.log_command(method)), style='dim'))
         self.follow(method)
@@ -281,16 +283,16 @@ class LogScreen(Screen):
     def update_status(self):
         text = Text()
         if self.paused:
-            text.append(" ⏸ 已暂停 ", style='bold #0B1120 on #FBBF24')
+            text.append(tr(' ⏸ 已暂停 '), style='bold #0B1120 on #FBBF24')
             if self.pending:
-                text.append(f"  {self.pending} 条新日志", style='#FBBF24')
+                text.append(tr('  {pending} 条新日志').format(pending=self.pending), style='#FBBF24')
         else:
-            text.append(" ● 实时 ", style='bold #0B1120 on #34D399')
+            text.append(tr(' ● 实时 '), style='bold #0B1120 on #34D399')
         if self.only_warnings:
-            text.append("  只看警告和错误", style='bold #F87171')
+            text.append(tr('  只看警告和错误'), style='bold #F87171')
         if self.query_text:
-            text.append(f"  筛选: {self.query_text}", style='bold #38BDF8')
-        text.append(f"  共 {len(self.lines)} 条", style='#64748B')
+            text.append(tr('  筛选: {query_text}').format(query_text=self.query_text), style='bold #38BDF8')
+        text.append(tr('  共 {v0} 条').format(v0=len(self.lines)), style='#64748B')
         self.query_one('#log-status', Static).update(text)
 
     # ============================= 操作 =============================

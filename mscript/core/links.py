@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 import base64
 import binascii
 import json
@@ -29,7 +31,7 @@ def b64decode(data):
             return base64.urlsafe_b64decode(data).decode('utf-8')
         return base64.b64decode(data, validate=True).decode('utf-8')
     except (binascii.Error, UnicodeDecodeError) as e:
-        raise ValueError(f"无法解码 base64: {e}") from e
+        raise ValueError(tr('无法解码 base64: {e}').format(e=e)) from e
 
 
 @dataclass
@@ -49,7 +51,7 @@ def split_link(link):
     """
     scheme, sep, rest = link.strip().partition('://')
     if not sep:
-        raise ValueError("不是分享链接(缺少 ://)")
+        raise ValueError(tr('不是分享链接(缺少 ://)'))
     name = ''
     if '#' in rest:
         rest, _, name = rest.rpartition('#')
@@ -69,13 +71,13 @@ def split_host_port(hostport):
     else:
         host, _, port = hostport.rpartition(':')
     if not host or not port:
-        raise ValueError("缺少服务器地址或端口")
+        raise ValueError(tr('缺少服务器地址或端口'))
     try:
         port = int(port)
     except ValueError:
-        raise ValueError(f"端口 {port} 不是数字") from None
+        raise ValueError(tr('端口 {port} 不是数字').format(port=port)) from None
     if not 0 < port < 65536:
-        raise ValueError(f"端口 {port} 超出范围")
+        raise ValueError(tr('端口 {port} 超出范围').format(port=port))
     return host, port
 
 
@@ -143,7 +145,7 @@ def parse_ss(link):
         userinfo = b64decode(userinfo)
     cipher, _, password = userinfo.partition(':')
     if not cipher or not password:
-        raise ValueError("缺少加密方式或密码")
+        raise ValueError(tr('缺少加密方式或密码'))
     proxy = {'name': parts.name or _default_name('ss', parts.host, parts.port), 'type': 'ss',
              'server': parts.host, 'port': parts.port, 'cipher': cipher, 'password': password, 'udp': True}
     plugin = parts.params.get('plugin')
@@ -166,7 +168,7 @@ def parse_ss(link):
             proxy['plugin'] = 'v2ray-plugin'
             proxy['plugin-opts'] = plugin_opts
         else:
-            raise ValueError(f"不支持的 SS 插件 {name}")
+            raise ValueError(tr('不支持的 SS 插件 {name}').format(name=name))
     return proxy
 
 
@@ -174,16 +176,16 @@ def parse_vmess(link):
     try:
         data = json.loads(b64decode(link.strip()[len('vmess://'):].split('#')[0]))
     except (ValueError, json.JSONDecodeError) as e:
-        raise ValueError(f"VMess 链接内容不是 base64 编码的 JSON: {e}") from None
+        raise ValueError(tr('VMess 链接内容不是 base64 编码的 JSON: {e}').format(e=e)) from None
     if not isinstance(data, dict):
-        raise ValueError("VMess 链接内容格式不正确")
+        raise ValueError(tr('VMess 链接内容格式不正确'))
     server = str(data.get('add') or '')
     try:
         port = int(data.get('port'))
     except (TypeError, ValueError):
-        raise ValueError("VMess 链接缺少端口") from None
+        raise ValueError(tr('VMess 链接缺少端口')) from None
     if not server or not data.get('id'):
-        raise ValueError("VMess 链接缺少服务器地址或 UUID")
+        raise ValueError(tr('VMess 链接缺少服务器地址或 UUID'))
     proxy = {'name': str(data.get('ps') or _default_name('vmess', server, port)), 'type': 'vmess',
              'server': server, 'port': port, 'uuid': str(data['id']), 'alterId': int(data.get('aid') or 0),
              'cipher': str(data.get('scy') or 'auto'), 'udp': True}
@@ -225,7 +227,7 @@ def _tls_params(proxy, params, sni_key):
 def parse_vless(link):
     parts = split_link(link)
     if not parts.userinfo:
-        raise ValueError("缺少 UUID")
+        raise ValueError(tr('缺少 UUID'))
     params = parts.params
     proxy = {'name': parts.name or _default_name('vless', parts.host, parts.port), 'type': 'vless',
              'server': parts.host, 'port': parts.port, 'uuid': parts.userinfo, 'udp': True}
@@ -244,7 +246,7 @@ def parse_vless(link):
 def parse_trojan(link):
     parts = split_link(link)
     if not parts.userinfo:
-        raise ValueError("缺少密码")
+        raise ValueError(tr('缺少密码'))
     params = parts.params
     proxy = {'name': parts.name or _default_name('trojan', parts.host, parts.port), 'type': 'trojan',
              'server': parts.host, 'port': parts.port, 'password': parts.userinfo, 'udp': True}
@@ -279,7 +281,7 @@ def parse_tuic(link):
     parts = split_link(link)
     uuid, _, password = parts.userinfo.partition(':')
     if not uuid or not password:
-        raise ValueError("缺少 UUID 或密码")
+        raise ValueError(tr('缺少 UUID 或密码'))
     params = parts.params
     proxy = {'name': parts.name or _default_name('tuic', parts.host, parts.port), 'type': 'tuic',
              'server': parts.host, 'port': parts.port, 'uuid': uuid, 'password': password}
@@ -301,7 +303,7 @@ def parse_tuic(link):
 def parse_anytls(link):
     parts = split_link(link)
     if not parts.userinfo:
-        raise ValueError("缺少密码")
+        raise ValueError(tr('缺少密码'))
     params = parts.params
     proxy = {'name': parts.name or _default_name('anytls', parts.host, parts.port), 'type': 'anytls',
              'server': parts.host, 'port': parts.port, 'password': parts.userinfo, 'udp': True}
@@ -374,7 +376,7 @@ def parse_link(link):
     scheme = link.strip().partition('://')[0].lower()
     parser = PARSERS.get(scheme)
     if not parser:
-        raise ValueError(f"不支持的链接类型 {scheme}://")
+        raise ValueError(tr('不支持的链接类型 {scheme}://').format(scheme=scheme))
     return parser(link.strip())
 
 
@@ -415,7 +417,7 @@ def import_text(text):
         try:
             text = b64decode(text)
         except ValueError:
-            result.errors.append("无法识别的内容: 不是 YAML、分享链接或 base64 编码的订阅")
+            result.errors.append(tr('无法识别的内容: 不是 YAML、分享链接或 base64 编码的订阅'))
             return result
     for number, line in enumerate(text.splitlines(), start=1):
         line = line.strip()
@@ -424,7 +426,7 @@ def import_text(text):
         try:
             result.proxies.append(parse_link(line))
         except ValueError as e:
-            result.errors.append(f"第 {number} 行: {e}")
+            result.errors.append(tr('第 {number} 行: {e}').format(number=number, e=e))
     return result
 
 

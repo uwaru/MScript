@@ -9,6 +9,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 import ipaddress
 import re
 from dataclasses import dataclass, field
@@ -19,40 +21,40 @@ LOGIC_TYPES = ('AND', 'OR', 'NOT')
 
 # 规则类型 → 说明(用于界面选择)
 RULE_TYPES = {
-    'DOMAIN': "域名完全匹配",
-    'DOMAIN-SUFFIX': "域名后缀",
-    'DOMAIN-KEYWORD': "域名关键字",
-    'DOMAIN-WILDCARD': "域名通配符(* 和 ?)",
-    'DOMAIN-REGEX': "域名正则",
-    'GEOSITE': "GeoSite 分类",
-    'IP-CIDR': "目标 IPv4 网段",
-    'IP-CIDR6': "目标 IPv6 网段",
-    'IP-SUFFIX': "目标 IP 后缀",
-    'IP-ASN': "目标 IP 的 ASN",
-    'GEOIP': "目标 IP 的国家/地区",
-    'SRC-GEOIP': "来源 IP 的国家/地区",
-    'SRC-IP-ASN': "来源 IP 的 ASN",
-    'SRC-IP-CIDR': "来源 IP 网段",
-    'SRC-IP-SUFFIX': "来源 IP 后缀",
-    'DST-PORT': "目标端口",
-    'SRC-PORT': "来源端口",
-    'IN-PORT': "入站端口",
-    'IN-TYPE': "入站类型",
-    'IN-USER': "入站用户名",
-    'IN-NAME': "入站名称(listener 名称)",
-    'PROCESS-PATH': "进程路径",
-    'PROCESS-PATH-REGEX': "进程路径正则",
-    'PROCESS-NAME': "进程名",
-    'PROCESS-NAME-REGEX': "进程名正则",
-    'UID': "Linux 用户 ID",
-    'NETWORK': "传输层协议(tcp / udp)",
-    'DSCP': "DSCP 标记",
-    'RULE-SET': "规则集合(rule-providers)",
-    'AND': "逻辑与",
-    'OR': "逻辑或",
-    'NOT': "逻辑非",
-    'SUB-RULE': "子规则",
-    'MATCH': "兜底(匹配所有)",
+    'DOMAIN': tr('域名完全匹配'),
+    'DOMAIN-SUFFIX': tr('域名后缀'),
+    'DOMAIN-KEYWORD': tr('域名关键字'),
+    'DOMAIN-WILDCARD': tr('域名通配符(* 和 ?)'),
+    'DOMAIN-REGEX': tr('域名正则'),
+    'GEOSITE': tr('GeoSite 分类'),
+    'IP-CIDR': tr('目标 IPv4 网段'),
+    'IP-CIDR6': tr('目标 IPv6 网段'),
+    'IP-SUFFIX': tr('目标 IP 后缀'),
+    'IP-ASN': tr('目标 IP 的 ASN'),
+    'GEOIP': tr('目标 IP 的国家/地区'),
+    'SRC-GEOIP': tr('来源 IP 的国家/地区'),
+    'SRC-IP-ASN': tr('来源 IP 的 ASN'),
+    'SRC-IP-CIDR': tr('来源 IP 网段'),
+    'SRC-IP-SUFFIX': tr('来源 IP 后缀'),
+    'DST-PORT': tr('目标端口'),
+    'SRC-PORT': tr('来源端口'),
+    'IN-PORT': tr('入站端口'),
+    'IN-TYPE': tr('入站类型'),
+    'IN-USER': tr('入站用户名'),
+    'IN-NAME': tr('入站名称(listener 名称)'),
+    'PROCESS-PATH': tr('进程路径'),
+    'PROCESS-PATH-REGEX': tr('进程路径正则'),
+    'PROCESS-NAME': tr('进程名'),
+    'PROCESS-NAME-REGEX': tr('进程名正则'),
+    'UID': tr('Linux 用户 ID'),
+    'NETWORK': tr('传输层协议(tcp / udp)'),
+    'DSCP': tr('DSCP 标记'),
+    'RULE-SET': tr('规则集合(rule-providers)'),
+    'AND': tr('逻辑与'),
+    'OR': tr('逻辑或'),
+    'NOT': tr('逻辑非'),
+    'SUB-RULE': tr('子规则'),
+    'MATCH': tr('兜底(匹配所有)'),
 }
 
 # 可以加 no-resolve 参数的规则类型(按 IP 匹配)
@@ -105,19 +107,19 @@ def parse(line):
     """
     line = str(line).strip()
     if not line:
-        raise ValueError("规则不能为空")
+        raise ValueError(tr('规则不能为空'))
     if line.count('(') != line.count(')'):
-        raise ValueError("括号不配对")
+        raise ValueError(tr('括号不配对'))
     parts = split_top(line)
     rule_type = parts[0].upper()
     if rule_type not in RULE_TYPES:
-        raise ValueError(f"不支持的规则类型 {parts[0]}")
+        raise ValueError(tr('不支持的规则类型 {v0}').format(v0=parts[0]))
     if rule_type == 'MATCH':
         if len(parts) != 2 or not parts[1]:
-            raise ValueError("MATCH 规则的格式为 MATCH,目标")
+            raise ValueError(tr('MATCH 规则的格式为 MATCH,目标'))
         return Rule('MATCH', '', parts[1])
     if len(parts) < 3 or not parts[1] or not parts[2]:
-        raise ValueError(f"{rule_type} 规则的格式为 {rule_type},内容,目标")
+        raise ValueError(tr('{rule_type} 规则的格式为 {rule_type},内容,目标').format(rule_type=rule_type))
     return Rule(rule_type, parts[1], parts[2], tuple(parts[3:]))
 
 
@@ -129,26 +131,26 @@ def parse_logic_payload(payload):
     """
     payload = payload.strip()
     if not (payload.startswith('(') and payload.endswith(')')):
-        raise ValueError("逻辑规则的条件需要用括号包围, 如 ((DOMAIN,a.com),(NETWORK,UDP))")
+        raise ValueError(tr('逻辑规则的条件需要用括号包围, 如 ((DOMAIN,a.com),(NETWORK,UDP))'))
     conditions = []
     for item in split_top(payload[1:-1]):
         if not (item.startswith('(') and item.endswith(')')):
-            raise ValueError(f"条件 {item} 需要用括号包围")
+            raise ValueError(tr('条件 {item} 需要用括号包围').format(item=item))
         parts = split_top(item[1:-1])
         cond_type = parts[0].upper()
         if cond_type not in RULE_TYPES or cond_type in ('MATCH', 'SUB-RULE'):
-            raise ValueError(f"条件中不支持的规则类型 {parts[0]}")
+            raise ValueError(tr('条件中不支持的规则类型 {v0}').format(v0=parts[0]))
         if cond_type in LOGIC_TYPES:
             if len(parts) != 2:
-                raise ValueError(f"嵌套的 {cond_type} 条件格式不正确")
+                raise ValueError(tr('嵌套的 {cond_type} 条件格式不正确').format(cond_type=cond_type))
             parse_logic_payload(parts[1])
             conditions.append((cond_type, parts[1]))
             continue
         if len(parts) < 2 or not parts[1]:
-            raise ValueError(f"条件 {item} 缺少内容")
+            raise ValueError(tr('条件 {item} 缺少内容').format(item=item))
         conditions.append((cond_type, parts[1], *parts[2:]))
     if not conditions:
-        raise ValueError("逻辑规则至少需要一个条件")
+        raise ValueError(tr('逻辑规则至少需要一个条件'))
     return conditions
 
 
@@ -158,24 +160,24 @@ def payload_error(rule_type, payload):
         try:
             network = ipaddress.ip_network(payload, strict=False)
         except ValueError:
-            return f"{payload} 不是有效的网段(如 10.0.0.0/8)"
+            return tr('{payload} 不是有效的网段(如 10.0.0.0/8)').format(payload=payload)
         if rule_type == 'IP-CIDR6' and network.version != 6:
-            return "IP-CIDR6 需要 IPv6 网段"
+            return tr('IP-CIDR6 需要 IPv6 网段')
     elif rule_type in PORT_TYPES:
         for item in payload.replace('/', ',').split(','):
             if not PORT_PATTERN.match(item.strip()):
-                return f"{payload} 不是有效的端口或端口范围(如 443 或 8000-9000)"
+                return tr('{payload} 不是有效的端口或端口范围(如 443 或 8000-9000)').format(payload=payload)
     elif rule_type == 'NETWORK':
         if payload.lower() not in ('tcp', 'udp'):
-            return "NETWORK 的内容为 tcp 或 udp"
+            return tr('NETWORK 的内容为 tcp 或 udp')
     elif rule_type in ('IP-ASN', 'SRC-IP-ASN', 'UID', 'DSCP'):
         if not all(part.strip().isdigit() for part in payload.split('-')):
-            return f"{rule_type} 的内容需要是数字"
+            return tr('{rule_type} 的内容需要是数字').format(rule_type=rule_type)
     elif rule_type in ('DOMAIN-REGEX', 'PROCESS-NAME-REGEX', 'PROCESS-PATH-REGEX'):
         try:
             re.compile(payload)
         except re.error as e:
-            return f"正则表达式不正确: {e}"
+            return tr('正则表达式不正确: {e}').format(e=e)
     return None
 
 
@@ -198,9 +200,9 @@ def check(rule, ctx):
     errors = []
     if rule.type == 'SUB-RULE':
         if rule.target not in ctx.sub_rules:
-            errors.append(f"子规则 {rule.target} 不存在")
+            errors.append(tr('子规则 {target} 不存在').format(target=rule.target))
     elif rule.target not in ctx.targets and rule.target not in BUILTIN_TARGETS:
-        errors.append(f"出站 {rule.target} 不存在(需要是代理、代理组或 {'/'.join(BUILTIN_TARGETS)})")
+        errors.append(tr('出站 {target} 不存在(需要是代理、代理组或 {v0})').format(target=rule.target, v0='/'.join(BUILTIN_TARGETS)))
 
     if rule.type in LOGIC_TYPES or rule.type == 'SUB-RULE':
         # SUB-RULE 的内容是单个条件, 如 (NETWORK,tcp) 或 (AND,((...),(...)))
@@ -210,13 +212,13 @@ def check(rule, ctx):
         except ValueError as e:
             return errors + [str(e)]
         if rule.type == 'NOT' and len(conditions) != 1:
-            errors.append("NOT 只能有一个条件")
+            errors.append(tr('NOT 只能有一个条件'))
         if rule.type == 'SUB-RULE' and len(conditions) != 1:
-            errors.append("SUB-RULE 只能有一个条件(多个条件请用 AND/OR 组合)")
+            errors.append(tr('SUB-RULE 只能有一个条件(多个条件请用 AND/OR 组合)'))
         errors += _conditions_errors(conditions, ctx)
     elif rule.type == 'RULE-SET':
         if rule.payload not in ctx.rule_sets:
-            errors.append(f"规则集合 {rule.payload} 不存在")
+            errors.append(tr('规则集合 {payload} 不存在').format(payload=rule.payload))
     elif rule.type != 'MATCH':
         error = payload_error(rule.type, rule.payload)
         if error:
@@ -224,11 +226,11 @@ def check(rule, ctx):
 
     for param in rule.params:
         if param not in PARAMS:
-            errors.append(f"不支持的参数 {param}(可用: {', '.join(PARAMS)})")
+            errors.append(tr('不支持的参数 {param}(可用: {v0})').format(param=param, v0=', '.join(PARAMS)))
         elif param == 'no-resolve' and rule.type not in IP_TYPES:
-            errors.append(f"{rule.type} 不能使用 no-resolve")
+            errors.append(tr('{type} 不能使用 no-resolve').format(type=rule.type))
         elif param == 'src' and rule.type not in SRC_TYPES:
-            errors.append(f"{rule.type} 不能使用 src")
+            errors.append(tr('{type} 不能使用 src').format(type=rule.type))
     return errors
 
 
@@ -240,7 +242,7 @@ def _conditions_errors(conditions, ctx):
             errors += _conditions_errors(parse_logic_payload(payload), ctx)
         elif cond_type == 'RULE-SET':
             if payload not in ctx.rule_sets:
-                errors.append(f"规则集合 {payload} 不存在")
+                errors.append(tr('规则集合 {payload} 不存在').format(payload=payload))
         else:
             error = payload_error(cond_type, payload)
             if error:
@@ -268,10 +270,10 @@ def lint(lines, ctx):
         if error:
             problems.append((index, error))
         if match_index is not None:
-            problems.append((index, f"在第 {match_index + 1} 条 MATCH 之后, 不会生效"))
+            problems.append((index, tr('在第 {v0} 条 MATCH 之后, 不会生效').format(v0=match_index + 1)))
         normalized = str(line).strip()
         if normalized in seen:
-            problems.append((index, f"与第 {seen[normalized] + 1} 条重复"))
+            problems.append((index, tr('与第 {v0} 条重复').format(v0=seen[normalized] + 1)))
         else:
             seen[normalized] = index
         if match_index is None and normalized.upper().startswith('MATCH,'):

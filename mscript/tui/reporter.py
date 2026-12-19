@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 import threading
 
 from rich.text import Text
@@ -65,7 +67,7 @@ class LogReporter(Reporter):
         percent = done * 100 // total
         if percent >= self.last_percent + 25 or (done >= total and self.last_percent < 100):
             self.last_percent = percent
-            self._write(f"  已下载 {percent}%  ({done // 1024} / {total // 1024} KiB)", 'dim')
+            self._write(tr('  已下载 {percent}%  ({v0} / {v1} KiB)').format(percent=percent, v0=done // 1024, v1=total // 1024), 'dim')
 
     def _update_bar(self, done, total):
         self.bar.display = True

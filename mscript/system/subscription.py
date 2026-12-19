@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 import ssl
 import sys
 from datetime import datetime, timezone
@@ -45,9 +47,9 @@ def install_service(paths, runner=DEFAULT_RUNNER, reporter=NULL_REPORTER, python
     Raises:
         CommandError
     """
-    reporter.step("启动订阅服务器")
+    reporter.step(tr('启动订阅服务器'))
     if not runner.which("systemctl"):
-        raise MScriptError("没有找到 systemctl, 订阅服务器需要 systemd")
+        raise MScriptError(tr('没有找到 systemctl, 订阅服务器需要 systemd'))
     text = unit_text(paths, python)
     service_file = paths.sub_service_file
     changed = not service_file.exists() or service_file.read_text(encoding='utf-8') != text
@@ -59,8 +61,8 @@ def install_service(paths, runner=DEFAULT_RUNNER, reporter=NULL_REPORTER, python
     runner.run(["systemctl", "restart", SERVICE_NAME], timeout=60, check=True)
     if not is_running(runner):
         result = runner.run(["journalctl", "-u", SERVICE_NAME, "-n", "20", "--no-pager"], timeout=15)
-        raise CommandError("订阅服务器启动失败", output=result.output)
-    reporter.success("订阅服务器已启动")
+        raise CommandError(tr('订阅服务器启动失败'), output=result.output)
+    reporter.success(tr('订阅服务器已启动'))
 
 
 def is_running(runner=DEFAULT_RUNNER):
@@ -97,7 +99,7 @@ def remove_service(paths, runner=DEFAULT_RUNNER, reporter=NULL_REPORTER):
         runner.run(["systemctl", "daemon-reload"], timeout=30)
     except CommandError:
         pass
-    reporter.success("已删除订阅服务器")
+    reporter.success(tr('已删除订阅服务器'))
     return True
 
 
@@ -129,13 +131,13 @@ def ensure_certificate(server, paths, runner=DEFAULT_RUNNER, reporter=NULL_REPOR
     cert_file, key_file = paths.cert_paths(server.host)
     server.cert, server.key = str(cert_file), str(key_file)
     if reuse and certificate_valid(cert_file, key_file) and server.cert_mode != 'self-signed':
-        reporter.step("证书")
-        reporter.success(f"使用已有的证书 {cert_file}")
+        reporter.step(tr('证书'))
+        reporter.success(tr('使用已有的证书 {cert_file}').format(cert_file=cert_file))
         return False
     if server.cert_mode == 'self-signed':
         if reuse and cert_file.exists() and key_file.exists():
-            reporter.step("证书")
-            reporter.success(f"使用已有的自签证书 {cert_file}")
+            reporter.step(tr('证书'))
+            reporter.success(tr('使用已有的自签证书 {cert_file}').format(cert_file=cert_file))
             return False
         certs.generate_self_signed(server.host, paths, runner, reporter)
         return False
@@ -156,14 +158,14 @@ def apply(config, paths, runner=DEFAULT_RUNNER, reporter=NULL_REPORTER, certific
     stopped = False
     if certificate:
         stopped = ensure_certificate(config.server, paths, runner, reporter)
-    reporter.step("保存订阅配置")
+    reporter.step(tr('保存订阅配置'))
     subscription.save(config, subscription.config_path(paths.config_dir))
-    reporter.success(f"已保存到 {subscription.config_path(paths.config_dir)}")
+    reporter.success(tr('已保存到 {v0}').format(v0=subscription.config_path(paths.config_dir)))
     try:
         install_service(paths, runner, reporter)
     finally:
         if stopped:
             method = service.detect_deployment(paths)
             if method:
-                reporter.info("重新启动 mihomo(申请证书时临时停止)...")
+                reporter.info(tr('重新启动 mihomo(申请证书时临时停止)...'))
                 service.restart(method, runner)

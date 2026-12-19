@@ -5,32 +5,34 @@
 
 from __future__ import annotations
 
+from mscript.i18n import tr
+
 from dataclasses import dataclass
 
 from . import rulesets, settings
 from .groups import make_group
 from .links import unique_name
 
-PROXY = "节点选择"
-AUTO = "自动选择"
-FINAL = "漏网之鱼"
+PROXY = tr('节点选择')
+AUTO = tr('自动选择')
+FINAL = tr('漏网之鱼')
 
 TEMPLATES = (
-    ('standard', "常用分流: 广告拦截、AI、流媒体、Telegram 单独分组, 国内直连"),
-    ('minimal', "精简分流: 国内直连, 其余走代理"),
-    ('global', "全局代理: 所有流量走代理"),
+    ('standard', tr('常用分流: 广告拦截、AI、流媒体、Telegram 单独分组, 国内直连')),
+    ('minimal', tr('精简分流: 国内直连, 其余走代理')),
+    ('global', tr('全局代理: 所有流量走代理')),
 )
 
 # 常用分流的分组: (组名, 成员类型, 规则集合)
 #   成员类型 proxy: 节点选择 + 所有节点; direct-first: DIRECT + 节点选择; reject: REJECT + DIRECT
 STANDARD_GROUPS = (
-    ("广告拦截", 'reject', ('geosite-category-ads-all',)),
-    ("AI 服务", 'proxy', ('geosite-category-ai-!cn',)),
-    ("流媒体", 'proxy', ('geosite-youtube', 'geosite-netflix', 'geosite-disney', 'geosite-hbo',
+    (tr('广告拦截'), 'reject', ('geosite-category-ads-all',)),
+    (tr('AI 服务'), 'proxy', ('geosite-category-ai-!cn',)),
+    (tr('流媒体'), 'proxy', ('geosite-youtube', 'geosite-netflix', 'geosite-disney', 'geosite-hbo',
                        'geosite-primevideo', 'geosite-tiktok', 'geoip-netflix')),
     ("Telegram", 'proxy', ('geosite-telegram', 'geoip-telegram')),
-    ("国外网站", 'proxy', ('geosite-geolocation-!cn',)),
-    ("国内网站", 'direct-first', ('geosite-cn', 'geoip-cn')),
+    (tr('国外网站'), 'proxy', ('geosite-geolocation-!cn',)),
+    (tr('国内网站'), 'direct-first', ('geosite-cn', 'geoip-cn')),
 )
 MINIMAL_RULES = (('geosite-cn', 'DIRECT'), ('geoip-cn', 'DIRECT'))
 PRIVATE_SETS = ('geosite-private', 'geoip-private')
@@ -120,7 +122,7 @@ def build(proxies, options=None):
     """
     options = options or ClientOptions()
     if not proxies:
-        raise ValueError("至少需要一个节点")
+        raise ValueError(tr('至少需要一个节点'))
     names = [proxy['name'] for proxy in proxies]
     groups, used, rules = build_groups_and_rules(options.template, names)
 
