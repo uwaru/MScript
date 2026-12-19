@@ -1,6 +1,6 @@
 # MScript/M-TUI - Скрипт и панель для многопротокольного развёртывания прокси-сервера на базе Mihomo в один клик
 
-<p align="center">[English](README.en.md) | **Русский** | [فارسی](README.fa.md) | [繁體中文](README.zh-Hant.md) | [简体中文](README.md)</p>
+<p align="center"><a href="README.en.md">English</a> | <b>Русский</b> | <a href="README.fa.md">فارسی</a> | <a href="README.zh-Hant.md">繁體中文</a> | <a href="README.md">简体中文</a></p>
 
 <div align="center">
 

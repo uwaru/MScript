@@ -1,6 +1,6 @@
 # MScript/M-TUI - اسکریپت و پنل استقرار یک‌کلیکی چندپروتکلی سمت سرور بر پایه Mihomo
 
-<p align="center">[English](README.en.md) | [Русский](README.ru.md) | **فارسی** | [繁體中文](README.zh-Hant.md) | [简体中文](README.md)</p>
+<p align="center"><a href="README.en.md">English</a> | <a href="README.ru.md">Русский</a> | <b>فارسی</b> | <a href="README.zh-Hant.md">繁體中文</a> | <a href="README.md">简体中文</a></p>
 
 <div align="center">
 

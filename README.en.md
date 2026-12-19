@@ -1,6 +1,6 @@
 # MScript/M-TUI - Server-side Multi-protocol One-click Deployment Script/Panel Based on Mihomo
 
-<p align="center">**English** | [Русский](README.ru.md) | [فارسی](README.fa.md) | [繁體中文](README.zh-Hant.md) | [简体中文](README.md)</p>
+<p align="center"><b>English</b> | <a href="README.ru.md">Русский</a> | <a href="README.fa.md">فارسی</a> | <a href="README.zh-Hant.md">繁體中文</a> | <a href="README.md">简体中文</a></p>
 
 <div align="center">
 

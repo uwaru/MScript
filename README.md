@@ -1,6 +1,6 @@
 # MScript/M-TUI - 基于 Mihomo 的服务端多协议一键部署脚本/面板
 
-<p align="center">[English](README.en.md) | [Русский](README.ru.md) | [فارسی](README.fa.md) | [繁體中文](README.zh-Hant.md) | **简体中文**</p>
+<p align="center"><a href="README.en.md">English</a> | <a href="README.ru.md">Русский</a> | <a href="README.fa.md">فارسی</a> | <a href="README.zh-Hant.md">繁體中文</a> | <b>简体中文</b></p>
 
 <div align="center">
 
