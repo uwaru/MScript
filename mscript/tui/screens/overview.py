@@ -1,154 +1,150 @@
-"""分流总览: 用树形图和条形图展示流量经过规则后去往哪个出站"""
+"""分流: 节点 → 规则 → 去向的图, 选中一条规则时用一句话说明; 可以直接编辑和调整顺序"""
 
 from __future__ import annotations
 
 from mscript.i18n import tr
 
-from rich.text import Text
+from dataclasses import replace
+
+from textual import on
 from textual.binding import Binding
-from textual.containers import Horizontal, VerticalScroll
-from textual.widgets import Footer, Static, Tree
+from textual.containers import Vertical
+from textual.widgets import Footer
 
-from ...core import routing
+from ...core import routing, rules
 from ..base import MScreen
-from ..charts import hbar, stacked
-from ..components import hint_bar
-from ..theme import tone
-from ..visual import chip_text, code_chip, code_chip_text, color_for, ink, ink_for, lines, pad
+from ..routemap import RouteMap, RulePanel, RuleView
+from ..ruletext import describe, live_key, rule_key
 from ..widgets import header
-
-KIND_LABELS = {'group': tr('代理组'), 'proxy': tr('代理'), 'builtin': tr('内置'), 'sub-rule': tr('子规则'), 'missing': tr('不存在')}
-MAX_RULES_SHOWN = 60
-BAR_WIDTH = 18
+from .dashboard import out_views
+from .rules import RulesScreen
 
 
-def target_label(summary):
-    """树节点: 代号色块 出站名  说明  ← N 条规则(Rich Text)"""
-    missing = summary.kind == 'missing'
-    text = chip_text("!!", tone('bad')) if missing else code_chip_text(summary.name)
-    text.append(f" {summary.name}", style=f"bold {tone('bad') if missing else tone('heading')}")
-    text.append(f"  {summary.detail}", style=tone('muted'))
-    count = len(summary.rules) - (1 if summary.final else 0)
-    if count:
-        text.append(tr('  ← {count} 条规则').format(count=count), style=tone('foreground'))
-    if summary.final:
-        text.append(" ")
-        text.append(tr('  ← 其余所有流量'), style=f"bold {tone('on-signal')} on {tone('signal')}")
-    return text
+class OverviewScreen(RulesScreen):
+    """编辑规则的操作与规则列表页面相同, 修改保存在草稿中"""
 
-
-def distribution(summaries, final, width=BAR_WIDTH):
-    """各出站规则数量: 一条堆叠占比条 + 每个出站的横向条"""
-    counts = [(s.name, len(s.rules) - (1 if s.final else 0)) for s in summaries]
-    counts = sorted([(name, count) for name, count in counts if count], key=lambda item: -item[1])
-    rows = []
-    if not counts:
-        rows.append(ink((tr('还没有分流规则'), "$muted")))
-    else:
-        total = sum(count for _, count in counts)
-        rows.append(ink((tr('规则占比'), "bold $heading"), (f"  {total}", "$muted")))
-        rows.append(stacked([(count, color_for(name)) for name, count in counts], width + 20))
-        rows.append(ink(""))
-        peak = counts[0][1]
-        for name, count in counts:
-            rows.append(ink(code_chip(name), " ", (pad(name[:11], 12), "bold $heading"),
-                            hbar(count, peak, width, color_for(name)),
-                            (f" {count} ({count * 100 // total}%)", "$muted")))
-    rows.append(ink(""))
-    rows.append(ink((tr('未匹配的流量 → '), "bold $heading"),
-                    (final, f"bold {ink_for(final)}") if final else
-                    (tr('DIRECT (没有 MATCH 规则, 默认直连)'), "bold $ok")))
-    return lines(*rows)
-
-
-class OverviewScreen(MScreen):
-    SUB_TITLE = tr('分流总览')
+    SECTION, RAIL = 'overview', None
+    SUB_TITLE = tr('分流')
+    AUTO_FOCUS = '#route'
     BINDINGS = [
-        Binding('escape', 'app.pop_screen', tr('返回')),
         Binding('w', 'wizard', tr('分流向导')),
-        Binding('r', 'rules', tr('编辑规则')),
-        Binding('e', 'expand_all', tr('全部展开')),
-        Binding('c', 'collapse_all', tr('全部收起')),
+        Binding('z', 'undo', tr('撤销')),
+        Binding('s', 'apply', tr('应用修改')),
+        Binding('g', 'groups', tr('代理组')),
+        Binding('p', 'proxies', tr('线路')),
+        Binding('r', 'list', tr('列表'), show=False),
     ]
+    GUIDE = (
+        ('#route', tr('流量怎么走'), tr('一个连接进来后, 从上往下比对规则, 第一条符合的决定它去哪。按 ↑↓ 选规则, 它的线会亮起来。')),
+        ('#rule', tr('选中的规则'), tr('用一句话说明它管什么、去哪、现在谁在用。改动先存在草稿里, 按 s 才会生效。')),
+    )
 
     def __init__(self, ctx):
-        super().__init__()
-        self.ctx = ctx
-        self.session = ctx.session()
+        super().__init__(ctx)
+        self.history = []           # 撤销用: 每次修改前的规则
+        self.chosen = False         # 已经选中过规则
 
     def compose(self):
         yield header()
-        yield Static(id='overview-summary', classes='panel')
-        with Horizontal(id='overview-main'):
-            yield Tree(tr('入站流量'), id='route-tree')
-            with VerticalScroll(id='distribution-box'):
-                yield Static(id='distribution')
-        yield hint_bar()
+        with Vertical(id='route-main'):
+            yield RouteMap(id='route', classes='box')
+            yield RulePanel(id='rule', classes='box')
         yield Footer()
 
-    def on_mount(self):
-        self.query_one('#route-tree').border_title = tr('流量去向')
-        self.query_one('#distribution-box').border_title = tr('规则分布')
-        self.query_one('#hint', Static).update(tr('Enter 展开/收起 · w 分流向导 · r 编辑规则 · e 全部展开 · c 全部收起'))
-        self.load()
-        self.query_one('#route-tree', Tree).focus()
+    def prepare(self):
+        """内容都在图中, 没有表格需要准备"""
 
-    def on_screen_resume(self):
-        self.load()
+    def live_update(self):
+        MScreen.live_update(self)
+        if self.is_mounted:
+            self.load()
 
-    def load(self):
-        session = self.session
+    # ============================= 内容 =============================
+
+    @property
+    def hub(self):
+        """运行数据"""
+        return self.app.hub
+
+    def draw_map(self, views, summaries, final, select):
+        """把规则和去向画到图中"""
+        usage = self.hub.snapshot.by_inbound() if self.hub.snapshot else {}
+        nodes = [(item.name, item.label, sum(usage.get(item.name, (0, 0.0, 0.0))[1:])) for item in self.app.setup.nodes]
+        outs = out_views(replace(self.app.setup, targets=summaries, final=final), self.hub)
+        self.query_one('#route', RouteMap).show(nodes, views, outs, self.hub.state == 'ok', select)
+
+    def load(self, select=None):
+        session, snapshot = self.session, self.hub.snapshot
         summaries, final = routing.summarize(session)
-        listeners = session.listener_names()
-        rules = session.rules()
-        summary = ink((f" {len(listeners)} ", "bold $on-signal on $signal"), (tr(' 个入站  →  '), "$heading"),
-                      (f" {len(rules)} ", "bold $on-signal on $signal"), (tr(' 条规则  →  '), "$heading"),
-                      (f" {len(summaries)} ", "bold $on-signal on $signal"), (tr(' 个出站'), "$heading"))
-        missing = [s.name for s in summaries if s.kind == 'missing']
-        if missing:
-            summary = lines(summary, ink((" ! ", "bold $chip-text on $bad"), (
-                tr('\n⚠ 引用了不存在的出站: {v0}(应用时 mihomo 校验会失败)').format(v0=', '.join(missing)).strip(),
-                "bold $bad")))
-        self.query_one('#overview-summary', Static).update(summary)
-        self.query_one('#distribution', Static).update(distribution(summaries, final))
+        problems = {}
+        for index, message in rules.lint(self.lines, session.rule_context()):
+            problems.setdefault(index, message)
+        views, found = [], {}
+        for index, line in enumerate(self.lines):
+            try:
+                rule = rules.parse(line)
+            except ValueError as error:
+                views.append(RuleView(index, line, line, '', problem=str(error)))
+                continue
+            views.append(RuleView(index, describe(rule), line, rule.target, problem=problems.get(index, '')))
+            found.setdefault(rule_key(rule), views[-1])
+        for conn in snapshot.connections if snapshot else ():
+            view = found.get(live_key(conn.rule))
+            if view is None:
+                continue
+            view.count += 1
+            view.rates[conn.inbound] = view.rates.get(conn.inbound, 0.0) + conn.down_rate + conn.up_rate
+            if conn.site not in view.sites:
+                view.sites.append(conn.site)
+        if select is None and not self.chosen and any(view.rates for view in views):
+            # 第一次有数据时选中最忙的规则
+            select = max(views, key=lambda view: sum(view.rates.values())).index
+        self.chosen = self.chosen or select is not None
+        self.draw_map(views, summaries, final, select)
+        self.show_rule()
 
-        tree = self.query_one('#route-tree', Tree)
-        tree.clear()
-        tree.root.set_label(Text.assemble((tr('入站流量'), f"bold {tone('heading')}"),
-                                          (tr('  {v0} 个节点: ').format(v0=len(listeners)), tone('muted')),
-                                          (", ".join(listeners) or "—", tone('foreground'))))
-        tree.root.expand()
-        for item in summaries:
-            node = tree.root.add(target_label(item), expand=len(summaries) <= 4)
-            rules_node = node.add(Text(tr('规则 ({v0})').format(v0=len(item.rules)), style=f"bold {tone('heading')}"),
-                                  expand=True)
-            for index, line in item.rules[:MAX_RULES_SHOWN]:
-                rules_node.add_leaf(Text.assemble((f"#{index + 1:<4}", tone('faint')), (line, tone('foreground'))))
-            if len(item.rules) > MAX_RULES_SHOWN:
-                rules_node.add_leaf(Text(tr('… 共 {v0} 条, 按 r 查看全部').format(v0=len(item.rules)), style=tone('muted')))
-            if item.members:
-                members = node.add(Text(tr('成员 ({v0})').format(v0=len(item.members)), style=f"bold {tone('heading')}"),
-                                   expand=True)
-                for member in item.members:
-                    kind, detail, _ = routing.target_info(session, member)
-                    label = Text("→ ", style=tone('faint'))
-                    label.append_text(code_chip_text(member))
-                    label.append(f" {member}", style=f"bold {tone('heading')}")
-                    label.append(f"  {detail}" if kind != 'missing' else '', style=tone('muted'))
-                    members.add_leaf(label)
-        if not summaries:
-            tree.root.add_leaf(Text(tr('没有分流规则: 所有流量直连。按 w 用分流向导添加'), style=tone('muted')))
+    @on(RouteMap.Picked)
+    def _picked(self):
+        self.chosen = True
+        self.show_rule()
 
-    def action_wizard(self):
-        self.app.open_module('wizard')
+    def show_rule(self):
+        route = self.query_one('#route', RouteMap)
+        out = next((out for out in route.outs if route.rule and out.name == route.rule.out and out.via != tr('不存在')), None)
+        self.query_one('#rule', RulePanel).show(route.rule, out, route.live)
 
-    def action_rules(self):
+    def selected_index(self):
+        rule = self.query_one('#route', RouteMap).rule
+        return rule.index if rule else None
+
+    def save_lines(self, lines, select=None):
+        self.history.append((self.lines, self.selected_index()))
+        super().save_lines(lines, select)
+        self.app.update_checks()
+
+    # ============================= 操作 =============================
+
+    @on(RouteMap.Opened)
+    def _opened(self):
+        self.action_edit()
+
+    def action_undo(self):
+        if not self.history:
+            self.notify(tr('没有可以撤销的修改'))
+            return
+        lines, index = self.history.pop()
+        self.session.set_rules(lines, self.sub)
+        self.load(select=index)
+        self.app.update_checks()
+
+    def action_apply(self):
+        self.app.open_screen('apply')
+
+    def action_groups(self):
+        self.app.open_module('proxy-groups')
+
+    def action_proxies(self):
+        self.app.open_module('proxies')
+
+    def action_list(self):
         self.app.open_module('rules')
-
-    def action_expand_all(self):
-        self.query_one('#route-tree', Tree).root.expand_all()
-
-    def action_collapse_all(self):
-        tree = self.query_one('#route-tree', Tree)
-        for node in tree.root.children:
-            node.collapse()

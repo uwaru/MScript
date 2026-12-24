@@ -70,6 +70,7 @@ class Snell(Protocol):
     description = tr('Snell 协议 - v4/v5/v6, 可选 http/tls 混淆或 ShadowTLS 伪装')
     listener_name = 'snell-in-1'
     listener_type = 'snell'
+    form_options = {'version': 'version', 'psk': 'psk', 'obfs': 'obfs'}
 
     def make_options(self, port, version=4, psk=None, mode=None, obfs='none', obfs_config=None, name=None):
         """
@@ -117,6 +118,18 @@ class Snell(Protocol):
                         check=lambda v, values, ctx: forms.target_error(v)),
         ]
 
+    def form_values(self, opts):
+        config = opts.get('obfs_config') or {}
+        values = dict(super().form_values(opts), v6_mode=opts.get('mode') or 'default')
+        if opts['obfs'] in ('http', 'tls'):
+            values['obfs_host'] = config['host']
+        elif config:
+            values['camouflage_target'] = forms.target_text(config['dest'])
+        return values
+
+    def kept_keys(self, opts):
+        return {'camouflage': opts['obfs_config']} if opts['obfs'] in CAMOUFLAGE_OBFS else {}
+
     def options_from_form(self, values, keys):
         version = values.get('version') or 4
         psk = forms.text(values, 'psk') or gen.random_password(32)
@@ -125,7 +138,7 @@ class Snell(Protocol):
         if obfs in ('http', 'tls'):
             obfs_config = {'host': forms.text(values, 'obfs_host', DEFAULT_OBFS_HOST)}
         elif obfs in CAMOUFLAGE_OBFS:
-            obfs_config = security.camouflage_config(obfs, forms.text(values, 'camouflage_target'))
+            obfs_config = security.camouflage_config(obfs, forms.text(values, 'camouflage_target'), forms.kept_password(keys, obfs))
         return self.make_options(self.form_port(values), version=version, psk=psk,
                                  mode=values.get('v6_mode') if version == 6 else None, obfs=obfs,
                                  obfs_config=obfs_config, name=self.form_name(values))

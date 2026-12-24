@@ -1,17 +1,8 @@
-"""部署完成后给用户的提示文本: 防火墙命令、服务管理命令、证书续期命令"""
+"""部署完成后给用户的提示文本: 服务管理命令、证书续期命令"""
 
 from __future__ import annotations
 
 from mscript.i18n import tr
-
-
-def firewall_commands(port, transports=('tcp', 'udp')):
-    """放行端口的命令: {'Ubuntu/Debian': [...], 'CentOS/RHEL': [...]}"""
-    return {
-        'Ubuntu/Debian': [f"sudo ufw allow {port}/{t}" for t in transports],
-        'CentOS/RHEL': [f"sudo firewall-cmd --permanent --add-port={port}/{t}" for t in transports]
-                       + ["sudo firewall-cmd --reload"],
-    }
 
 
 def service_commands(method):

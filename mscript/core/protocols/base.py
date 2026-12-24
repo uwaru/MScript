@@ -76,6 +76,9 @@ class Protocol:
     supports_mux = False   # 是否可选 sing-mux 多路复用
     supports_brutal = True  # 启用多路复用时是否可选 TCP Brutal
     short_id_length = 16   # Reality ShortID 长度
+    form_options = {}      # 表单字段 → 选项名称: 内容相同、可以直接还原的字段
+    user_option = None     # 用户名所在的选项, None 表示用户名固定
+    secret_option = None   # 每个用户自己的密码或 UUID 所在的选项, None 表示不能增加用户
 
     # ---------------------------------------------------------------- 名称
 
@@ -127,6 +130,30 @@ class Protocol:
             keys: key_requests 对应的生成结果, 如 {'reality': (私钥, 公钥), 'ech': (私钥, config) 或 None}
         """
         raise NotImplementedError
+
+    def form_values(self, opts):
+        """选项字典 → 表单取值(编辑已部署的节点)"""
+        values = {'name': self.name_of(opts), 'port': opts['port'], **forms.security_values(opts.get('security')),
+                  **forms.transport_values(opts.get('transport')), **(forms.mux_values(opts.get('mux')) if self.supports_mux else {})}
+        for key, option in self.form_options.items():
+            value = opts.get(option)
+            values[key] = ('standard' if key == 'bbr_profile' else '') if value is None else value
+        return values
+
+    def kept_keys(self, opts):
+        """编辑节点时沿用的密钥, 与 key_requests 的结果合并后传给 options_from_form"""
+        sec, keys = opts.get('security') or {}, {}
+        if sec.get('mode') == 'reality':
+            keys.update(reality=(sec['private_key'], sec['public_key']), short_id=sec['short_id'])
+        elif sec.get('mode') == 'camouflage':
+            keys['camouflage'] = sec['camouflage']
+        elif sec.get('ech'):
+            keys.update(ech=(sec['ech']['key'], sec['ech']['config']), ech_name=sec['ech']['public_name'])
+        return keys
+
+    def edit_fields(self):
+        """编辑节点时的表单: 与部署表单相同, 只有不能从选项还原的字段需要换成别的写法"""
+        return self.form_fields()
 
     def form_name(self, values):
         """表单中的节点名称; 与默认名称相同时返回 None(选项中不写 name)"""

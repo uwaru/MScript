@@ -20,7 +20,7 @@ BOX_CSS = """
 #language-box {
     width: 60;
     height: auto;
-    border: thick $heading;
+    border: outer $rule;
     background: $surface;
     padding: 1 2;
 }
@@ -29,8 +29,7 @@ BOX_CSS = """
     width: 100%;
     content-align: center middle;
     text-style: bold;
-    color: $on-signal;
-    background: $signal;
+    color: $heading;
     margin-bottom: 1;
 }
 
@@ -41,30 +40,26 @@ BOX_CSS = """
     margin-top: 1;
 }
 
-#languages {
+#languages, #languages:focus {
     height: auto;
     border: none;
     background: $surface;
 }
 """
 # 第一次启动时还没有 MScript 主题, 用主题的颜色值替换变量
-PICKER_COLORS = {'$heading': "#F8F7EE", '$surface': "#101D32", '$on-signal': "#101D32", '$signal': "#FFDA39",
-                 '$muted': "#93A3BC"}
-PICKER_CSS = "Screen {\n    align: center middle;\n    background: #0B1526;\n}\n" + BOX_CSS
+PICKER_COLORS = {'$heading': "#F6F5EC", '$surface': "#132033", '$rule': "#2A3E5E", '$muted': "#9DADC6"}
+PICKER_CSS = "Screen {\n    align: center middle;\n    background: #0B1420;\n}\n" + BOX_CSS
 for _name, _value in PICKER_COLORS.items():
     PICKER_CSS = PICKER_CSS.replace(_name + ";", _value + ";")
-# 语言代号色块
-CODE_LABELS = {'en': ("EN", "#155CCA"), 'ru': ("RU", "#CF302B"), 'fa': ("FA", "#007555"), 'zh_Hant': ("繁", "#7B3FB5"),
-               'zh_Hans': ("简", "#C2410C")}
+# 语言代号
+CODE_LABELS = {'en': "EN", 'ru': "RU", 'fa': "FA", 'zh_Hant': "繁", 'zh_Hans': "简"}
 
 
 def language_options(current=None):
     from rich.text import Text
     options = []
     for code in i18n.CODES:
-        label, color = CODE_LABELS.get(code, (code[:2].upper(), "#40516A"))
-        text = Text(f" {label:^2} ", style=f"bold #FFFFFF on {color}")
-        text.append("  " + i18n.label(code))
+        text = Text.assemble((f" {CODE_LABELS.get(code, code[:2].upper())} ", "bold #F6F5EC on #2A3E5E"), "  " + i18n.label(code))
         if code == current:
             text.append("  ✓", style="bold")
         options.append(Option(text, id=code))

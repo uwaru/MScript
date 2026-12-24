@@ -8,9 +8,12 @@ import ipaddress
 import os
 import platform
 import random
+import socket
+import struct
 from pathlib import Path
 
 from ..core.errors import DownloadError, UnsupportedArchError
+from ..core.subscription import is_lan
 from . import net
 from .runner import DEFAULT_RUNNER
 
@@ -27,11 +30,42 @@ ARCH_MAP = {
 
 RANDOM_PORT_RANGE = (20000, 60000)
 
+NET_CLASS = Path("/sys/class/net")
+SIOCGIFADDR = 0x8915        # 查询网卡 IPv4 地址的 ioctl
+VIRTUAL_BRIDGES = ('docker', 'br-', 'veth', 'virbr', 'cni', 'flannel', 'lxcbr', 'lxdbr', 'podman')
+
 PUBLIC_IP_SERVICES = (
     "https://ifconfig.me/ip",
     "https://icanhazip.com",
     "https://api.ipify.org",
 )
+
+
+def interfaces(root=NET_CLASS):
+    """本机的网卡: [(名称, IPv4 地址, 是否为物理网卡)], 不含没有地址的、回环和 TUN"""
+    import fcntl
+    result = []
+    for _, name in socket.if_nameindex():
+        if name == 'lo' or (root / name / "tun_flags").exists():
+            continue
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            try:
+                reply = fcntl.ioctl(sock.fileno(), SIOCGIFADDR, struct.pack('256s', name.encode()[:15]))
+            except OSError:
+                continue
+        result.append((name, socket.inet_ntoa(reply[20:24]), (root / name / "device").exists()))
+    return result
+
+
+def lan_address(cards=None):
+    """这台机器在局域网里的 IPv4 地址, 没有时返回 None; 优先用物理网卡, 不用容器和虚拟机内部的网桥
+
+    Args:
+        cards: interfaces() 的结果, 不给出时读取本机
+    """
+    usable = [(not physical, index, address) for index, (name, address, physical) in enumerate(interfaces() if cards is None else cards)
+              if is_lan(address) and not name.startswith(VIRTUAL_BRIDGES)]
+    return min(usable)[2] if usable else None
 
 
 def is_root():

@@ -31,6 +31,8 @@ class Vless(Protocol):
     }
     supports_mux = True
     short_id_length = 12
+    form_options = {'uuid': 'uuid'}
+    secret_option = 'uuid'
 
     def matches(self, listener):
         # VLESS Encryption 也是 vless 类型的 listener, 区别是带 decryption

@@ -21,6 +21,8 @@ class TrustTunnel(Protocol):
     description = tr('TrustTunnel 协议 - HTTP/2 + HTTP/3, 需要证书')
     listener_name = 'trusttunnel-in-1'
     listener_type = 'trusttunnel'
+    form_options = {'username': 'username', 'password': 'password', 'bbr_profile': 'bbr_profile'}
+    user_option, secret_option = 'username', 'password'
     security_modes = ('tls',)
 
     def make_options(self, security, port, enable_h3=True, username=None, password=None, bbr_profile=None,
@@ -48,6 +50,9 @@ class TrustTunnel(Protocol):
             forms.secret_field('password', tr('密码')),
             forms.bbr_profile_field(visible=lambda values: bool(values.get('enable_h3', True))),
         ]
+
+    def form_values(self, opts):
+        return dict(super().form_values(opts), enable_h3='udp' in opts['network'])
 
     def options_from_form(self, values, keys):
         sec = forms.build_security(self, values, keys)

@@ -45,6 +45,8 @@ class Vmess(Protocol):
     description = tr('VMess 协议 - TLS/Reality/TLS 伪装/无 TLS, 可选 WS/gRPC 传输')
     listener_name = 'vmess-in-1'
     listener_type = 'vmess'
+    form_options = {'uuid': 'uuid'}
+    secret_option = 'uuid'
     security_modes = ('tls', 'reality', 'camouflage', 'none')
     # VMess listener 支持 WebSocket / gRPC; Reality 不支持 WebSocket, TLS 伪装只能走 TCP
     transports = {

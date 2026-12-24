@@ -88,7 +88,9 @@ class SplashScreen(Screen):
             symbol = {'ok': "✓", 'warn': "▲", 'bad': "✗"}.get(state, "○")
             color = {'ok': "$ok", 'warn': "$warn", 'bad': "$bad"}.get(state, "$faint")
             rows.append(ink((f" {symbol} ", f"bold {color}"), (label, "$heading"), (f"  {value}", "$muted")))
-        self.query_one('#splash-checks', Static).update(lines(*rows))
+        # 按键跳过动画后画面已经移除, 后台检查可能还没有结束
+        for panel in self.query('#splash-checks').results(Static):
+            panel.update(lines(*rows))
 
     def checks_done(self):
         self.finished = True
@@ -100,8 +102,13 @@ class SplashScreen(Screen):
             self.set_timer(HOLD, self.close)
 
     def close(self):
-        if self.is_current:
+        """上面打开了别的页面时先不关闭, 等它关闭后再关"""
+        if self.app.screen is self:
             self.app.pop_screen()
+
+    def on_screen_resume(self):
+        if self.closing:
+            self.close()
 
     def on_key(self, event: events.Key):
         event.stop()

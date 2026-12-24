@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from mscript.i18n import tr
 
-from .. import forms, gen, validators
+from .. import forms, gen, limits, validators
 from .base import ClientArtifacts, Protocol, credential_error
 
 HTTPMASK_LABELS = {
@@ -48,6 +48,8 @@ class Sudoku(Protocol):
     description = tr('Sudoku 协议 - ED25519 密钥, 带 HTTP 伪装(可过 CDN)')
     listener_name = 'sudoku-in-1'
     listener_type = 'sudoku'
+    form_options = {'aead_method': 'aead_method', 'padding_min': 'padding_min', 'padding_max': 'padding_max', 'table_type': 'table_type',
+                    'httpmask_mode': 'httpmask_mode', 'path_root': 'path_root'}
 
     def make_options(self, port, server_key=None, client_key=None, aead_method='chacha20-poly1305',
                      padding_min=DEFAULT_PADDING_MIN, padding_max=None, table_type='prefer_ascii',
@@ -98,16 +100,27 @@ class Sudoku(Protocol):
             forms.Field('httpmask_mode', tr('HTTP 伪装 (httpmask)'), 'select', default='legacy',
                         choices=list(HTTPMASK_LABELS.items())),
             forms.Field('path_root', tr('隧道路径前缀'), placeholder=forms.RANDOM_PLACEHOLDER,
+                        check=limits.CHECKS['httpmask.path-root'],
                         visible=lambda values: values.get('httpmask_mode', 'legacy') != 'legacy'),
         ]
 
     def extra_key_requests(self, values):
         return [('sudoku',)] if values.get('key_type', 'keypair') == 'keypair' else []
 
+    def form_values(self, opts):
+        return dict(super().form_values(opts), key_type='uuid' if opts['server_key'] == opts['client_key'] else 'keypair')
+
+    def kept_keys(self, opts):
+        if opts['server_key'] == opts['client_key']:
+            return {'shared': opts['server_key']}
+        return {'sudoku': (opts['client_key'], opts['server_key'])}
+
     def options_from_form(self, values, keys):
         """密钥对生成失败(keys['sudoku'] 为 None)或选择 UUID 时使用 UUID 共享密钥"""
         server_key = client_key = None
-        if keys.get('sudoku'):
+        if values.get('key_type', 'keypair') == 'uuid':
+            server_key = client_key = keys.get('shared')
+        elif keys.get('sudoku'):
             client_key, server_key = keys['sudoku']
         return self.make_options(self.form_port(values), server_key=server_key, client_key=client_key,
                                  aead_method=values.get('aead_method') or 'chacha20-poly1305',

@@ -38,6 +38,9 @@ class Hysteria2(Protocol):
     description = tr('Hysteria2 协议 - 专为不稳定网络优化')
     listener_name = 'hy2-in'
     listener_type = 'hysteria2'
+    form_options = {'username': 'username', 'password': 'password', 'up_mbps': 'up_mbps', 'down_mbps': 'down_mbps',
+                    'ignore_client_bandwidth': 'ignore_client_bandwidth', 'bbr_profile': 'bbr_profile', 'obfs_password': 'obfs_password'}
+    user_option, secret_option = 'username', 'password'
     security_modes = ('tls',)
 
     def make_options(self, security, port, username=None, password=None, up_mbps=DEFAULT_BANDWIDTH,
@@ -93,6 +96,14 @@ class Hysteria2(Protocol):
             forms.Field('masquerade_dir', tr('静态文件目录'), default=DEFAULT_MASQUERADE_DIR, required=True,
                         visible=lambda values: not obfs_on(values) and kind(values) == 'file'),
         ]
+
+    def form_values(self, opts):
+        masquerade = opts.get('masquerade') or ''
+        kind = 'none' if not masquerade else 'proxy' if '://' in masquerade and not masquerade.startswith('file://') else 'file'
+        values = dict(super().form_values(opts), obfs=bool(opts.get('obfs_type')), masquerade_kind=kind)
+        if kind != 'none':
+            values['masquerade_url' if kind == 'proxy' else 'masquerade_dir'] = masquerade.removeprefix('file://')
+        return values
 
     def options_from_form(self, values, keys):
         sec = forms.build_security(self, values, keys)

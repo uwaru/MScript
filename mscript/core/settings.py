@@ -1,25 +1,27 @@
-"""常规设置、DNS、TUN、嗅探: 表单字段、模板, 以及与配置之间的转换
+"""顶层设置(常规、本地端口、控制器、DNS、hosts、时间同步、TUN、嗅探等): 表单字段、模板, 以及与配置之间的转换
 
 每个 SettingsSection 把配置中的一个部分(顶层键或 dns/tun/sniffer 映射)转换成表单取值,
-保存时只写入有改动的项和原本就存在的项, 未改动且原来不存在的项不会写入配置。
+保存时只写入改动过的项, 其它内容保持原样; 配置中还没有这一部分时写入表单中的所有项。
 """
 
 from __future__ import annotations
 
 from mscript.i18n import tr
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable, Optional
 
-from . import gen
-from .forms import Field, optional_int, parse_list, text
+from . import gen, options, yamlio
+from .forms import Field, parse_list, text
+from .options import declare
 
 LOG_LEVELS = (('silent', tr('silent 不输出')), ('error', 'error'), ('warning', 'warning'), ('info', 'info'),
               ('debug', 'debug'))
 MODES = (('rule', tr('rule 按规则分流')), ('global', tr('global 全部走 GLOBAL 组')), ('direct', tr('direct 全部直连')))
 ENHANCED_MODES = (('redir-host', tr('redir-host 返回真实 IP')), ('fake-ip', tr('fake-ip 返回虚拟 IP')),
                   ('normal', tr('normal 不处理')))
-STACKS = (('mixed', tr('mixed (TCP 用 system, UDP 用 gVisor)')), ('system', 'system'), ('gvisor', 'gvisor'))
+STACKS = (('mixed', tr('mixed (TCP 用 system, UDP 用 gVisor)')), ('system', 'system'), ('gvisor', 'gvisor'),
+          ('mips', tr('mips (mihomo 自己的协议栈)')))
 FIND_PROCESS = (('off', tr('off 不查找')), ('strict', tr('strict 自动')), ('always', tr('always 总是查找')))
 
 FAKE_IP_RANGE = "198.18.0.1/16"
@@ -79,50 +81,14 @@ def sniffer_template():
             'skip-domain': ['Mijia Cloud', '+.push.apple.com']}
 
 
-# ============================= 通用转换 =============================
-
-def _plain(value):
-    from .yamlio import to_plain
-    return to_plain(value)
-
-
-def field_value(f, raw):
-    """配置中的值 → 表单取值"""
-    raw = _plain(raw)
-    if f.kind == 'bool':
-        return bool(raw) if raw is not None else bool(f.default)
-    if f.kind == 'list':
-        if raw is None:
-            return [str(item) for item in f.default or []]
-        return [str(item) for item in raw] if isinstance(raw, list) else parse_list(raw)
-    if f.kind == 'int':
-        return raw if raw is not None else f.default
-    if raw is None:
-        return f.default if f.default is not None else ''
-    return str(raw) if f.kind == 'text' else raw
-
-
-def config_value(f, values):
-    """表单取值 → 配置中的值; 空值返回 None(表示删除该项)"""
-    if f.kind == 'bool':
-        return bool(values.get(f.key))
-    if f.kind == 'list':
-        items = parse_list(values.get(f.key))
-        return [int(item) if item.isdigit() else item for item in items] if f.key.endswith('ports') else items
-    if f.kind == 'int':
-        return optional_int(values, f.key) if f.optional else int(values.get(f.key))
-    if f.kind == 'text':
-        return text(values, f.key) or None
-    return values.get(f.key)
-
-
 @dataclass
 class SettingsSection:
     """配置中的一个部分
 
     Attributes:
-        key: 顶层键('dns' / 'tun' / 'sniffer'); None 表示顶层的常规设置
+        key: 顶层键(如 'dns'); None 表示字段分布在几个顶层键里
         fields: 表单字段; 字段的 key 就是配置中的键(嗅探的端口除外, 见 load/store)
+        missing: 配置中有这一部分但没有写某一项时, mihomo 实际使用的值(与字段的默认值不同时才需要列出)
         load: 自定义的 配置 → 表单取值; 默认按字段 key 读取
         store: 自定义的 表单取值 → 配置; 默认按字段 key 写入
     """
@@ -130,6 +96,7 @@ class SettingsSection:
     title: str
     description: str
     fields: list
+    missing: dict = field(default_factory=dict)
     load: Optional[Callable] = None
     store: Optional[Callable] = None
 
@@ -143,10 +110,10 @@ class SettingsSection:
         """当前配置对应的表单取值"""
         source = self.source(session)
         if not self.exists(session):
-            return {f.key: field_value(f, None) for f in self.fields}
+            return options.read(self.fields, {})
         if self.load:
             return self.load(self, source)
-        return {f.key: field_value(f, source.get(f.key)) for f in self.fields}
+        return options.read(self.fields, source, self.missing)
 
     def exists(self, session):
         return self.key is None or isinstance(session.section(self.key), dict)
@@ -155,40 +122,31 @@ class SettingsSection:
         """把表单取值写入草稿
 
         Args:
-            initial: 打开表单时的取值; 未改动且配置中原来没有的项不会写入(整个部分不存在时全部写入)
+            initial: 打开表单时的取值; 没有改动的项不会写入(整个部分不存在时全部写入)
         """
         if not self.exists(session):
-            initial = {}
+            initial = None
         if self.store:
             self.store(self, session, values, initial)
             return
         if self.key is None:
-            for f in self.fields:
-                if f.key in session.data or values.get(f.key) != initial.get(f.key):
-                    value = config_value(f, values)
-                    if value in (None, []):
-                        session.remove_section(f.key)
-                    else:
-                        session.set_section(f.key, value)
+            before = yamlio.to_plain(session.data)
+            after = options.write(self.fields, dict(before), values, initial)
+            for key in [key for key in {**before, **after} if before.get(key) != after.get(key) or (key in before) != (key in after)]:
+                if key in after:
+                    session.set_section(key, after[key])
+                else:
+                    session.remove_section(key)
             return
-        target = dict(_plain(session.section(self.key)) or {})
-        merge_fields(target, self.fields, values, initial)
-        session.set_section(self.key, _ordered(target, self.fields))
+        target = options.write(self.fields, yamlio.to_plain(session.section(self.key)) or {}, values, initial)
+        if target:
+            session.set_section(self.key, _ordered(target, [options.path_of(f)[0] for f in self.fields]))
+        else:
+            session.remove_section(self.key)
 
 
-def merge_fields(target, fields, values, initial):
-    for f in fields:
-        if f.key in target or values.get(f.key) != initial.get(f.key):
-            value = config_value(f, values)
-            if value in (None, []):
-                target.pop(f.key, None)
-            else:
-                target[f.key] = value
-
-
-def _ordered(target, fields):
-    """按字段定义的顺序排列(字段以外的键排在后面, 保持原顺序)"""
-    order = [f.key for f in fields]
+def _ordered(target, order):
+    """按 order 排列(其它的键排在后面, 保持原顺序)"""
     result = {key: target[key] for key in order if key in target}
     result.update({key: value for key, value in target.items() if key not in result})
     return result
@@ -196,26 +154,64 @@ def _ordered(target, fields):
 
 # ============================= 常规设置 =============================
 
-GENERAL = SettingsSection(None, tr('常规设置'), tr('运行模式、日志、IPv6、外部控制器(热重载需要)等顶层设置'), [
+GENERAL = SettingsSection(None, tr('常规设置'), tr('运行模式、日志、IPv6 和连接方式'), [
     Field('mode', tr('运行模式'), 'select', default='rule', choices=MODES, section=tr('常规')),
     Field('log-level', tr('日志等级'), 'select', default='info', choices=LOG_LEVELS, section=tr('常规')),
     Field('ipv6', "IPv6", 'bool', default=True, section=tr('常规'), help=tr('关闭后不解析 AAAA 记录, 不使用 IPv6 出站')),
-    Field('allow-lan', tr('允许局域网连接 mixed-port 等端口'), 'bool', default=False, section=tr('常规')),
     Field('unified-delay', tr('统一延迟(测速去掉握手时间)'), 'bool', default=False, section=tr('常规')),
     Field('tcp-concurrent', tr('TCP 并发连接所有解析出的 IP'), 'bool', default=False, section=tr('常规')),
-    Field('find-process-mode', tr('进程匹配'), 'select', default='off', choices=FIND_PROCESS, section=tr('常规'),
+    Field('find-process-mode', tr('进程匹配'), 'select', default='strict', choices=FIND_PROCESS, section=tr('常规'),
           help=tr('服务器上一般不需要')),
-    Field('keep-alive-interval', tr('TCP keep-alive 间隔(秒)'), 'int', optional=True, section=tr('常规')),
+    *declare("interface-name routing-mark:int", tr('连接')),
+    *declare("keep-alive-idle:int keep-alive-interval:int disable-keep-alive:bool global-ua etag-support:on", tr('连接'), advanced=True),
+])
+
+_LOCAL = tr('本地端口')
+PORTS = SettingsSection(None, tr('本地代理和登录'), tr('给浏览器、软件和局域网设备使用的代理端口, 以及谁能使用它们'), [
+    *declare("mixed-port:int port:int socks-port:int redir-port:int tproxy-port:int", _LOCAL, scope='local'),
+    *declare("allow-lan:bool bind-address authentication:pairs", tr('谁能使用')),
+    *declare("skip-auth-prefixes:list lan-allowed-ips:list lan-disallowed-ips:list", tr('谁能使用'), advanced=True),
+    *declare("inbound-tfo:bool inbound-mptcp:bool", tr('谁能使用'), advanced=True),
+])
+
+
+def _controlled(values):
+    return any(text(values, key) for key in ('external-controller', 'external-controller-tls'))
+
+
+CONTROLLER = SettingsSection(None, tr('控制器和网页面板'), tr('实时数据、热重载和网页面板都通过控制器连接 mihomo'), [
     Field('external-controller', tr('外部控制器地址'), section=tr('外部控制器'), placeholder=tr('如 127.0.0.1:9090, 留空关闭'),
           help=tr('设置后修改配置可以热重载, 不必重启服务; 不要监听公网地址')),
-    Field('secret', tr('控制器密钥'), section=tr('外部控制器'), placeholder=tr('留空不验证'),
-          visible=lambda v: bool(text(v, 'external-controller'))),
-    Field('geodata-mode', tr('GeoIP 使用 dat 格式'), 'bool', default=False, section=tr('Geo 数据'),
-          help=tr('只影响 GEOIP/GEOSITE 规则; 预设规则集合不需要 Geo 数据')),
-    Field('geo-auto-update', tr('自动更新 Geo 数据'), 'bool', default=False, section=tr('Geo 数据')),
-    Field('geo-update-interval', tr('更新间隔(小时)'), 'int', optional=True, section=tr('Geo 数据'),
-          visible=lambda v: bool(v.get('geo-auto-update'))),
+    Field('secret', tr('控制器密钥'), section=tr('外部控制器'), placeholder=tr('留空不验证'), visible=_controlled),
+    *declare("external-controller-tls external-controller-unix external-controller-pipe external-controller-routing-mark:int "
+             "external-doh-server", tr('外部控制器'), advanced=True),
+    *declare("external-ui external-ui-name external-ui-url", tr('网页面板')),
+    *declare("external-controller-cors.allow-origins:list external-controller-cors.allow-private-network:on", tr('网页面板'), advanced=True),
 ])
+
+GEO = SettingsSection(None, tr('Geo 数据'), tr('GEOIP、GEOSITE 和 ASN 规则使用的数据; 预设的规则集合不需要它'), [
+    *declare("geo-auto-update:bool", tr('Geo 数据')),
+    *declare("geo-update-interval:int", tr('Geo 数据'), visible=lambda v: bool(v.get('geo-auto-update'))),
+    *declare("geodata-mode:bool geodata-loader=memconservative|standard geosite-matcher=succinct|mph", tr('Geo 数据')),
+    *declare("geox-url.geosite geox-url.mmdb geox-url.geoip geox-url.asn", tr('下载地址')),
+])
+
+NTP = SettingsSection('ntp', tr('时间同步'), tr('系统时间不准时, 让 mihomo 使用网络时间(VMess、Reality 等对时间有要求)'), [
+    *declare("enable:bool server port:int interval:int dialer-proxy write-to-system:bool", tr('时间同步'), scope='ntp')])
+
+CERTS = SettingsSection('tls', tr('证书'), tr('控制器使用 HTTPS 时的证书, 以及额外信任的证书'), [
+    *declare("custom-certifactes:lines", tr('信任的证书'), scope='tls'),
+    *declare("certificate private-key", tr('控制器的证书'), scope='tls'),
+    *declare("client-auth-type=request|require-any|verify-if-given|require-and-verify client-auth-cert ech-key:area", tr('控制器的证书'),
+             scope='tls', advanced=True)])
+
+HOSTS = SettingsSection(None, "hosts", tr('指定域名对应的 IP, 或把一个域名指向另一个域名'), [
+    Field('hosts', tr('对应关系'), 'map', section="hosts", codec='comma', placeholder="*.example.com: 192.0.2.1",
+          help=tr('每行一个, 写成 域名: IP。域名可以用 * 和 +. 通配; 有几个 IP 时用逗号分隔; 也可以写另一个域名。'))])
+
+STORAGE = SettingsSection(None, tr('缓存和实验功能'), tr('重启后保留哪些信息, 以及 mihomo 的实验选项'), [
+    *declare("profile.store-selected:on profile.store-fake-ip:bool", tr('缓存')),
+    *declare("experimental.quic-go-disable-gso:bool experimental.quic-go-disable-ecn:on experimental.dialer-ip4p-convert:bool", tr('实验功能'))])
 
 
 def random_secret():
@@ -234,18 +230,30 @@ DNS = SettingsSection('dns', "DNS", tr('mihomo 内置 DNS: 解析出站域名; f
     Field('ipv6', tr('解析 IPv6 (AAAA)'), 'bool', default=False, section="DNS"),
     Field('enhanced-mode', tr('模式'), 'select', default='redir-host', choices=ENHANCED_MODES, section="DNS"),
     Field('fake-ip-range', tr('fake-ip 地址段'), default=FAKE_IP_RANGE, section="DNS", visible=_fake_ip),
-    Field('fake-ip-filter', tr('不使用 fake-ip 的域名'), 'list', section="DNS", visible=_fake_ip),
+    Field('fake-ip-filter', tr('不使用 fake-ip 的域名'), 'list', section="DNS", visible=_fake_ip, sep='\n'),
+    *declare("fake-ip-filter-mode=blacklist|whitelist|rule fake-ip-range6 fake-ip-ttl:int fake-ip-disable-mapping:bool", "DNS", visible=_fake_ip,
+             advanced=True, scope='dns'),
     Field('respect-rules', tr('DNS 查询也按规则走出站'), 'bool', default=False, section="DNS",
-          help=tr('开启时需要设置 proxy-server-nameserver')),
+          help=tr('开启后要填写「解析代理服务器域名用的 DNS」')),
     Field('use-hosts', tr('使用配置中的 hosts'), 'bool', default=True, section="DNS"),
     Field('use-system-hosts', tr('使用系统 hosts'), 'bool', default=True, section="DNS"),
     Field('default-nameserver', tr('默认 DNS(纯 IP)'), 'list', section=tr('上游服务器'),
           help=tr('用于解析其它 DNS 服务器的域名')),
     Field('nameserver', tr('DNS 服务器'), 'list', section=tr('上游服务器'), help=tr('逗号分隔, 如 https://1.1.1.1/dns-query')),
     Field('fallback', tr('备用 DNS 服务器'), 'list', section=tr('上游服务器')),
-    Field('proxy-server-nameserver', tr('解析代理服务器域名用的 DNS'), 'list', section=tr('上游服务器')),
+    Field('proxy-server-nameserver', tr('解析代理服务器域名用的 DNS'), 'list', section=tr('上游服务器'),
+          needed=lambda v: bool(v.get('respect-rules') or v.get('proxy-server-nameserver-policy'))),
     Field('direct-nameserver', tr('直连出站用的 DNS'), 'list', section=tr('上游服务器')),
-])
+    *declare("nameserver-policy:comma", tr('按域名指定服务器'), scope='dns'),
+    *declare("proxy-server-nameserver-policy:comma direct-nameserver-follow-policy:bool", tr('按域名指定服务器'), advanced=True, scope='dns'),
+    *declare("fallback-filter.geoip:on fallback-filter.geoip-code fallback-filter.geosite:list fallback-filter.ipcidr:list fallback-filter.domain:list "
+             "fallback-lazy-query:bool", tr('什么时候用备用服务器'), visible=lambda v: bool(v.get('fallback')), scope='dns'),
+    *declare("prefer-h3:bool cache-algorithm=lru|arc cache-max-size:int ipv6-timeout:int listen-routing-mark:int", tr('其它参数'), advanced=True, scope='dns'),
+], missing={
+    'enable': False, 'fake-ip-filter': ['dns.msftncsi.com', 'www.msftncsi.com', 'www.msftconnecttest.com'],
+    'default-nameserver': ['114.114.114.114', '223.5.5.5', '8.8.8.8', '1.0.0.1'],
+    'nameserver': ['https://doh.pub/dns-query', 'tls://223.5.5.5:853'],
+})
 
 
 # ============================= TUN =============================
@@ -260,46 +268,77 @@ TUN = SettingsSection('tun', "TUN", tr('虚拟网卡: 接管本机所有流量(�
     Field('strict-route', tr('严格路由'), 'bool', default=False, section="TUN"),
     Field('dns-hijack', tr('劫持的 DNS 地址'), 'list', default=['any:53', 'tcp://any:53'], section="TUN"),
     Field('mtu', "MTU", 'int', optional=True, section="TUN"),
-])
+    *declare("route-exclude-address:list route-address:list include-interface:list exclude-interface:list", tr('哪些流量进入 TUN'), scope='tun'),
+    *declare("route-address-set:list route-exclude-address-set:list include-uid:numbers include-uid-range:list exclude-uid:numbers exclude-uid-range:list "
+             "exclude-src-port:numbers exclude-src-port-range:list exclude-dst-port:numbers exclude-dst-port-range:list include-mac-address:list "
+             "exclude-mac-address:list include-package:list exclude-package:list include-android-user:numbers", tr('哪些流量进入 TUN'), advanced=True,
+             scope='tun'),
+    *declare("dns-mode=disabled|native|hijack inet6-address:list loopback-address:list gso:bool gso-max-size:int endpoint-independent-nat:bool "
+             "udp-timeout:int icmp-timeout:int disable-icmp-forwarding:bool congestion-controller=cubic|reno|bbr|bbr3 iproute2-table-index:int "
+             "iproute2-rule-index:int auto-redirect-input-mark:int auto-redirect-output-mark:int auto-redirect-iproute2-fallback-rule-index:int",
+             tr('其它参数'), advanced=True, scope='tun'),
+], missing={'stack': '', 'dns-hijack': ['0.0.0.0:53']})
 
 
 # ============================= 嗅探 =============================
 
-SNIFF_PROTOCOLS = (('HTTP', 'http-ports'), ('TLS', 'tls-ports'), ('QUIC', 'quic-ports'))
+# (协议, 表单中的端口字段, 没有写端口时 mihomo 使用的端口)
+SNIFF_PROTOCOLS = (('HTTP', 'http-ports', ['80']), ('TLS', 'tls-ports', ['443']), ('QUIC', 'quic-ports', ['443']))
+
+OVERRIDES = (('', tr('和上面的设置相同')), ('on', tr('替换')), ('off', tr('不替换')))
+
+
+def sniff_entries(source):
+    """{协议(大写): (配置中的键, 内容)}; 没有 sniff 时读取旧写法 sniffing + port-whitelist"""
+    sniff = source.get('sniff')
+    if sniff:
+        return {str(name).upper(): (name, entry or {}) for name, entry in sniff.items()}
+    ports = source.get('port-whitelist') or []
+    return {str(name).upper(): (str(name).upper(), {'ports': list(ports)}) for name in source.get('sniffing') or []}
 
 
 def _sniffer_load(section, source):
-    source = _plain(source) or {}
-    values = {f.key: field_value(f, source.get(f.key)) for f in section.fields if not f.key.endswith('-ports')}
-    sniff = source.get('sniff') or {}
-    for proto, key in SNIFF_PROTOCOLS:
-        ports = (sniff.get(proto) or {}).get('ports')
-        values[key] = [str(port) for port in ports] if isinstance(ports, list) else []
+    source = yamlio.to_plain(source) or {}
+    values = {f.key: options.value_of(f, source, section.missing) for f in section.fields if not f.key.endswith(('-ports', '-override'))}
+    entries = sniff_entries(source)
+    for proto, key, usual in SNIFF_PROTOCOLS:
+        override = entries[proto][1].get('override-destination') if proto in entries else None
+        values[f"{proto.lower()}-override"] = '' if override is None else 'on' if override else 'off'
+        if proto in entries:
+            values[key] = parse_list(entries[proto][1].get('ports')) or list(usual)
+        else:
+            values[key] = []
     return values
 
 
 def _sniffer_store(section, session, values, initial):
-    target = dict(_plain(session.section('sniffer')) or {})
-    merge_fields(target, [f for f in section.fields if not f.key.endswith('-ports')], values, initial)
-    sniff = dict(target.get('sniff') or {})
-    for proto, key in SNIFF_PROTOCOLS:
-        f = next(item for item in section.fields if item.key == key)
-        ports = config_value(f, values)
-        entry = dict(sniff.get(proto) or {})
-        if ports:
-            entry['ports'] = ports
-            sniff[proto] = entry
-        else:
-            sniff.pop(proto, None)
-    if sniff:
-        target['sniff'] = sniff
-    else:
-        target.pop('sniff', None)
+    target = options.write([f for f in section.fields if not f.key.endswith(('-ports', '-override'))], yamlio.to_plain(session.section('sniffer')) or {}, values, initial)
+    fields = {f.key: f for f in section.fields}
+    if initial is None or any(options.changed(fields[key], values, initial) for _, key, _ in SNIFF_PROTOCOLS):
+        entries = sniff_entries(target)
+        for proto, key, _ in SNIFF_PROTOCOLS:
+            if initial is not None and not options.changed(fields[key], values, initial):
+                continue
+            ports = options.config_value(fields[key], values)
+            name, entry = entries.get(proto, (proto, {}))
+            if ports:
+                entries[proto] = (name, dict(entry, ports=ports))
+            else:
+                entries.pop(proto, None)
+        target['sniff'] = dict(entries.values())
+        if not target['sniff']:
+            del target['sniff']
+    for proto, _, _ in SNIFF_PROTOCOLS:
+        f = fields[f"{proto.lower()}-override"]
+        entry = sniff_entries(target).get(proto) if target.get('sniff') else None
+        if entry and options.changed(f, values, initial or {}):
+            content = {key: value for key, value in entry[1].items() if key != 'override-destination'}
+            if values[f.key]:
+                content['override-destination'] = values[f.key] == 'on'
+            target['sniff'][entry[0]] = content
     order = ['enable', 'force-dns-mapping', 'parse-pure-ip', 'override-destination', 'sniff', 'force-domain',
              'skip-domain', 'skip-src-address', 'skip-dst-address']
-    result = {key: target[key] for key in order if key in target}
-    result.update({key: value for key, value in target.items() if key not in result})
-    session.set_section('sniffer', result)
+    session.set_section('sniffer', _ordered(target, order))
 
 
 SNIFFER = SettingsSection('sniffer', tr('嗅探'), tr('从 HTTP/TLS/QUIC 流量中识别域名, 让纯 IP 连接也能按域名规则分流'), [
@@ -312,6 +351,74 @@ SNIFFER = SettingsSection('sniffer', tr('嗅探'), tr('从 HTTP/TLS/QUIC 流量�
     Field('quic-ports', tr('QUIC 端口'), 'list', default=['443', '8443'], section=tr('端口')),
     Field('force-domain', tr('强制嗅探的域名'), 'list', section=tr('域名')),
     Field('skip-domain', tr('跳过嗅探的域名'), 'list', default=['Mijia Cloud', '+.push.apple.com'], section=tr('域名')),
-], load=_sniffer_load, store=_sniffer_store)
+    *declare("skip-src-address:list skip-dst-address:list", tr('不嗅探这些地址'), scope='sniffer'),
+    *[Field(f"{proto.lower()}-override", tr('{proto} 用域名替换连接目标').format(proto=proto), 'select', default='', choices=OVERRIDES, advanced=True,
+            section=tr('每种协议单独设置')) for proto, _, _ in SNIFF_PROTOCOLS],
+], missing={'enable': False, 'override-destination': True, 'skip-domain': []}, load=_sniffer_load, store=_sniffer_store)
 
-SECTIONS = {'general': GENERAL, 'dns': DNS, 'tun': TUN, 'sniffer': SNIFFER}
+# ============================= 客户端的常规设置 =============================
+
+def _port_check(value, values, ctx):
+    from .validators import port_error
+    return port_error(value) if value not in (None, '') else None
+
+
+CLIENT_GENERAL = SettingsSection(None, tr('常规设置'), tr('本地端口、局域网共享、运行模式和面板'), [
+    Field('mixed-port', tr('本地代理端口(HTTP + SOCKS5)'), 'int', default=7890, optional=True, section=tr('本地端口'), check=_port_check,
+          help=tr('电脑上的浏览器和软件把代理设成 127.0.0.1 加这个端口')),
+    Field('allow-lan', tr('允许局域网设备连接'), 'bool', default=False, section=tr('本地端口'),
+          help=tr('开启后同一个网络里的其它设备也能用这台设备的代理')),
+    Field('mode', tr('运行模式'), 'select', default='rule', choices=MODES, section=tr('常规')),
+    Field('log-level', tr('日志等级'), 'select', default='info', choices=LOG_LEVELS, section=tr('常规')),
+    Field('ipv6', "IPv6", 'bool', default=False, section=tr('常规'), help=tr('关闭后不解析 AAAA 记录, 不使用 IPv6 出站')),
+    Field('unified-delay', tr('统一延迟(测速去掉握手时间)'), 'bool', default=False, section=tr('常规')),
+    Field('tcp-concurrent', tr('TCP 并发连接所有解析出的 IP'), 'bool', default=False, section=tr('常规')),
+    Field('find-process-mode', tr('进程匹配'), 'select', default='strict', choices=FIND_PROCESS, section=tr('常规'),
+          help=tr('按程序名分流时需要')),
+    Field('external-controller', tr('外部控制器地址'), section=tr('外部控制器'), placeholder=tr('如 127.0.0.1:9090, 留空关闭'),
+          help=tr('网页面板用它连接客户端; 只监听本机时别的设备访问不到')),
+    Field('secret', tr('控制器密钥'), section=tr('外部控制器'), placeholder=tr('留空不验证'),
+          visible=lambda v: bool(text(v, 'external-controller'))),
+], missing={'mixed-port': None, 'ipv6': True})
+
+SECTIONS = {'general': GENERAL, 'ports': PORTS, 'controller': CONTROLLER, 'geo': GEO, 'dns': DNS, 'hosts': HOSTS, 'ntp': NTP, 'certs': CERTS,
+            'storage': STORAGE, 'tun': TUN, 'sniffer': SNIFFER, 'client-general': CLIENT_GENERAL}
+
+
+# ============================= DNS 服务器的参数 =============================
+
+SERVER_PLACES = ('nameserver', 'proxy-server-nameserver', 'direct-nameserver', 'fallback', 'default-nameserver')
+
+
+def server_fields(targets):
+    """「添加 DNS 服务器」的表单: 地址、经过哪条线路和附加参数
+
+    Args:
+        targets: 可以选的出站名称
+    """
+    basic, more = tr('DNS 服务器'), tr('附加参数')
+    names = {f.key: f.label for f in DNS.fields}
+    encrypted = lambda v: text(v, 'address').startswith(('https://', 'tls://', 'quic://', 'h3://'))
+    return [
+        Field('address', tr('地址'), required=True, section=basic, placeholder="https://1.1.1.1/dns-query",
+              help=tr('支持 1.1.1.1、tcp://、tls://、https://、quic://、system(系统设置的)、dhcp://网卡 和 rcode://。')),
+        Field('place', tr('用在哪里'), 'select', default='nameserver', choices=[(key, names[key]) for key in SERVER_PLACES], section=basic),
+        Field('detour', tr('经过哪条线路查询'), 'select', default='', section=basic,
+              choices=[('', tr('直接查询')), ('RULES', tr('按规则决定'))] + [(name, name) for name in targets]),
+        Field('h3', tr('强制 HTTP/3'), 'bool', section=more, visible=lambda v: text(v, 'address').startswith('https://')),
+        Field('skip-cert-verify', tr('不验证证书'), 'bool', section=more, visible=encrypted),
+        Field('name-cert-verify', tr('按这个域名验证证书'), section=more, visible=encrypted),
+        Field('ecs', tr('告诉服务器的网段(ECS)'), section=more, placeholder="1.1.1.1/24", help=tr('让服务器按这个地址返回离它近的结果。')),
+        Field('ecs-override', tr('强制使用这个网段'), 'bool', section=more, visible=lambda v: bool(text(v, 'ecs'))),
+        Field('disable-ipv4', tr('丢弃 IPv4 结果'), 'bool', section=more),
+        Field('disable-ipv6', tr('丢弃 IPv6 结果'), 'bool', section=more),
+        Field('disable-qtype-65', tr('丢弃 HTTPS 类型的结果'), 'bool', section=more),
+    ]
+
+
+def server_text(values):
+    """表单取值 → 一个 DNS 服务器, 如 https://8.8.8.8/dns-query#线路&h3=true"""
+    params = [values['detour']] if values.get('detour') else []
+    params += [f"{key}={text(values, key)}" for key in ('name-cert-verify', 'ecs') if text(values, key)]
+    params += [f"{key}=true" for key in ('h3', 'skip-cert-verify', 'ecs-override', 'disable-ipv4', 'disable-ipv6', 'disable-qtype-65') if values.get(key)]
+    return text(values, 'address') + ("#" + "&".join(params) if params else '')

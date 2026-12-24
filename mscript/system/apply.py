@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Optional
 
-from ..core import yamlio
+from ..core import inbounds, yamlio
 from ..core.errors import CommandError, ConfigError, DownloadError
 from ..core.profile import MSCRIPT_DIR
 from . import net, service
@@ -42,12 +42,24 @@ def check_method(paths, runner=DEFAULT_RUNNER):
     return None, None
 
 
+def _listeners(text):
+    try:
+        data = yamlio.loads(text)
+    except ConfigError:
+        return []
+    found = data.get('listeners') if isinstance(data, dict) else None
+    return [item for item in found if isinstance(item, dict)] if isinstance(found, list) else []
+
+
 def check_text(text, paths, runner=DEFAULT_RUNNER, timeout=120):
     """用 mihomo -t 校验配置内容(不修改 config.yaml)
 
     内容先写到工作目录下的 mscript/candidate.yaml, 让配置中的相对路径(证书、规则文件)与正式配置一致。
     Docker 部署时宿主机上没有 mihomo, 用 mihomo 镜像校验(首次需要拉取镜像)。
     """
+    crash = [f"{item.get('name')}: {error}" for item in _listeners(text) for error in inbounds.crash_errors(item)]
+    if crash:
+        return CheckResult(False, "\n".join(crash))
     method, target = check_method(paths, runner)
     if not method:
         return CheckResult(None, tr('本机没有 mihomo 程序或 Docker, 跳过 mihomo -t 校验'))
@@ -167,11 +179,11 @@ def restore_backup(session, backup):
 
 
 def backup_diff(session, backup, context=3):
-    """当前 config.yaml → 备份的差异"""
+    """当前文件 → 备份的差异"""
     import difflib
     current = session.file_text.splitlines(keepends=True)
     target = backup.read_bytes().decode('utf-8').splitlines(keepends=True)
-    return ''.join(difflib.unified_diff(current, target, tr('config.yaml (当前)'), f"{backup.name}", n=context))
+    return ''.join(difflib.unified_diff(current, target, tr('{name} (当前)').format(name=session.path.name), f"{backup.name}", n=context))
 
 
 # ============================= 导出 =============================

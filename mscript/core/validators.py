@@ -102,6 +102,18 @@ def int_range_error(value, minimum=None, maximum=None):
     return None
 
 
+def web_path_error(value, rooted=False):
+    """WebSocket 路径; 不合法的路径会让 mihomo 在启动时崩溃(mihomo -t 检查不出来)
+
+    Args:
+        rooted: 必须以 / 开头; 否则没有写时由程序补上
+    """
+    value = str(value)
+    if rooted and not value.startswith('/'):
+        return tr('路径要以 / 开头')
+    return tr('路径里不能有空格和花括号') if any(char.isspace() or char in '{}' for char in value) else None
+
+
 def base64_error(value):
     """标准 base64 字符串(如 Mieru traffic-pattern)"""
     try:

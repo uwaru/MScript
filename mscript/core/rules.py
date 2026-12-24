@@ -15,7 +15,7 @@ import ipaddress
 import re
 from dataclasses import dataclass, field
 
-BUILTIN_TARGETS = ('DIRECT', 'REJECT', 'REJECT-DROP', 'PASS', 'COMPATIBLE')
+BUILTIN_TARGETS = ('DIRECT', 'REJECT', 'REJECT-DROP', 'PASS', 'PASS-RULE', 'COMPATIBLE')
 PARAMS = ('no-resolve', 'src')
 LOGIC_TYPES = ('AND', 'OR', 'NOT')
 
@@ -42,9 +42,12 @@ RULE_TYPES = {
     'IN-TYPE': tr('入站类型'),
     'IN-USER': tr('入站用户名'),
     'IN-NAME': tr('入站名称(listener 名称)'),
+    'REMATCH-NAME': tr('rematch 出站设置的标记'),
     'PROCESS-PATH': tr('进程路径'),
+    'PROCESS-PATH-WILDCARD': tr('进程路径通配符(* 和 ?)'),
     'PROCESS-PATH-REGEX': tr('进程路径正则'),
     'PROCESS-NAME': tr('进程名'),
+    'PROCESS-NAME-WILDCARD': tr('进程名通配符(* 和 ?)'),
     'PROCESS-NAME-REGEX': tr('进程名正则'),
     'UID': tr('Linux 用户 ID'),
     'NETWORK': tr('传输层协议(tcp / udp)'),
@@ -62,6 +65,8 @@ IP_TYPES = ('IP-CIDR', 'IP-CIDR6', 'IP-SUFFIX', 'IP-ASN', 'GEOIP', 'RULE-SET')
 # 可以加 src 参数的规则类型
 SRC_TYPES = ('IP-CIDR', 'IP-CIDR6', 'IP-SUFFIX', 'IP-ASN', 'GEOIP', 'RULE-SET')
 PORT_TYPES = ('DST-PORT', 'SRC-PORT', 'IN-PORT')
+REGEX_ERRORS = ('missing )', 'unbalanced parenthesis', 'unterminated character set', 'nothing to repeat',
+                'bad escape (end of pattern)')
 PORT_PATTERN = re.compile(r'^\d+(-\d+)?$')
 
 
@@ -171,13 +176,17 @@ def payload_error(rule_type, payload):
         if payload.lower() not in ('tcp', 'udp'):
             return tr('NETWORK 的内容为 tcp 或 udp')
     elif rule_type in ('IP-ASN', 'SRC-IP-ASN', 'UID', 'DSCP'):
-        if not all(part.strip().isdigit() for part in payload.split('-')):
+        # UID 和 DSCP 可以写多个值和范围, 如 1000/2000-3000
+        items = payload.split('/') if rule_type in ('UID', 'DSCP') else [payload]
+        if not all(part.strip().isdigit() for item in items for part in item.split('-')):
             return tr('{rule_type} 的内容需要是数字').format(rule_type=rule_type)
     elif rule_type in ('DOMAIN-REGEX', 'PROCESS-NAME-REGEX', 'PROCESS-PATH-REGEX'):
         try:
             re.compile(payload)
         except re.error as e:
-            return tr('正则表达式不正确: {e}').format(e=e)
+            # mihomo 的正则语法比 Python 多, 只报告在两边都不正确的写法
+            if e.msg.startswith(REGEX_ERRORS):
+                return tr('正则表达式不正确: {e}').format(e=e)
     return None
 
 
@@ -327,6 +336,38 @@ def rename_rule_set(line, old, new):
             rule.payload = payload
             return rule.text()
     return line
+
+
+def rename_inbound(line, old, new):
+    """把规则(含逻辑规则的条件)中引用的入站名称 old 改成 new; new 为 None 时从一组名称中去掉它, 只有它一个时不变"""
+    try:
+        rule = parse(line)
+    except ValueError:
+        return line
+
+    def swap(names):
+        parts = [new if name.strip() == old else name for name in names.split('/')]
+        return "/".join(part for part in parts if part is not None) or names
+
+    if rule.type == 'IN-NAME':
+        payload = swap(rule.payload)
+    elif rule.type in LOGIC_TYPES or rule.type == 'SUB-RULE':
+        payload = re.sub(r'(\(\s*IN-NAME\s*,)([^,)]*)', lambda m: m.group(1) + swap(m.group(2)), rule.payload)
+    else:
+        return line
+    if payload == rule.payload:
+        return line
+    rule.payload = payload
+    return rule.text()
+
+
+def references_inbound(line, name):
+    """只对这个入站生效的规则"""
+    try:
+        rule = parse(line)
+    except ValueError:
+        return False
+    return rule.type == 'IN-NAME' and rule.payload == name
 
 
 def rename_sub_rule(line, old, new):

@@ -1,10 +1,10 @@
-"""节点详情: 概要、客户端配置(YAML / Compact)、分享链接和二维码、服务端配置"""
+"""节点详情: 参数和讲解、客户端配置(YAML / Compact)、分享链接和二维码、服务端配置"""
 
 from __future__ import annotations
 
 from mscript.i18n import tr
 
-from rich.syntax import Syntax
+from rich.cells import cell_len
 from rich.text import Text
 from textual.binding import Binding
 from textual.containers import VerticalScroll
@@ -13,28 +13,79 @@ from textual.widgets import Footer, Static, TabbedContent, TabPane
 from ...core import deployments, hints, yamlio
 from ...core.describe import cert_domain, listener_ports, listener_security
 from ...core.errors import ConfigError, MScriptError
+from ...core.firewall import OPEN
 from ...core.ports import listener_transports
+from .. import glossary
 from ..dialogs import InputDialog, QRDialog
 from ..base import MScreen
-from ..visual import TAG_COLORS, chip, code_chip, ink, relative_time
-from ..widgets import header, key_value_table, qr_text
+from ..cells import wrap
+from ..health import CERT_WARN_DAYS, days_left
+from ..theme import TAGS, color_for
+from ..visual import chip, code_chip, ink, lines as rows_of, load_preference, pad, relative_time, yaml_text as yaml_view
+from ..widgets import header, qr_text
 from .common import delete_node
 
+VALUE_WIDTH = 46        # 参数内容一栏的最大宽度, 更长的折行
 
-def yaml_view(text):
-    return Syntax(text, 'yaml', theme='ansi_dark', background_color='default', word_wrap=True)
+
+def node_fields(item, cert, reveal=False):
+    """节点的参数: (连接时要填的, 其它的), 每项为 (名称, 内容, 语义色); 密码类的默认打码, 没有使用的省略"""
+    listener, state = item.listener, item.state or {}
+    layer, _, target = listener_security(listener).partition(" · ")
+    transports = "+".join(name.upper() for name in listener_transports(listener))
+    main = [(tr('服务器地址'), str(state['public_ip']), 'heading')] if state.get('public_ip') else []
+    main.append((tr('端口'), f"{listener.get('port')}/{transports}", 'heading'))
+    if layer != "—":
+        main.append((tr('安全层'), layer, 'heading'))
+    if cert:
+        left = days_left(cert[1])
+        text = tr('读不到') if left is None else tr('已过期') if left < 0 else tr('还有 {n} 天到期').format(n=left)
+        main.append((tr('域名'), cert[0], 'heading'))
+        main.append((tr('证书'), text, 'bad' if left is None or left < 0 else 'warn' if left <= CERT_WARN_DAYS else 'heading'))
+    elif target:
+        main.append((tr('伪装成'), target, 'heading'))
+    others = []
+    options = state.get('options') or {}
+    if options.get('more_users'):
+        others.append((tr('更多用户'), ", ".join(options['more_users']), 'foreground'))
+    skip = {tr('模式'), tr('端口'), tr('伪装目标'), tr('域名'), tr('证书'), *glossary.HIDDEN}
+    if item.protocol and state.get('options'):
+        for label, value in item.protocol.summary(state['options']).items():
+            value = str(value)
+            if label in skip or value in glossary.UNUSED or value.startswith(tr('未启用')):
+                continue
+            hide = label in glossary.SECRET and not reveal
+            others.append((label, glossary.masked(value) if hide else value, 'foreground'))
+    return main, others
+
+
+class ParameterTable(Static):
+    """参数表, 宽度变化时(包括出现滚动条)重新排列"""
+
+    columns = 0
+
+    def on_resize(self):
+        if self.size.width != self.columns:
+            self.columns = self.size.width
+            self.call_after_refresh(self.screen.load)
 
 
 class NodeDetailScreen(MScreen):
+    RAIL = 'home'
     SUB_TITLE = tr('节点详情')
     BINDINGS = [
         Binding('escape', 'app.pop_screen', tr('返回')),
-        Binding('y', 'copy_yaml', tr('复制 YAML')),
-        Binding('c', 'copy_compact', tr('复制 Compact')),
-        Binding('u', 'copy_uri', tr('复制链接')),
+        Binding('e', 'edit', tr('编辑')),
+        Binding('c', 'copy_uri', tr('复制链接')),
         Binding('v', 'show_qr', tr('二维码')),
+        Binding('y', 'copy_yaml', tr('复制 YAML')),
+        Binding('o', 'copy_compact', tr('复制 Compact')),
+        Binding('x', 'reveal', tr('显示/隐藏密码')),
+        Binding('i', 'explain', tr('显示/收起讲解'), show=False),
+        Binding('u', 'copy_uri', show=False),
         Binding('g', 'regenerate', tr('重新生成')),
         Binding('n', 'cdn', tr('CDN 设置')),
+        Binding('w', 'app.section("firewall")', tr('防火墙'), show=False),
         Binding('d', 'delete', tr('删除节点')),
     ]
 
@@ -42,6 +93,8 @@ class NodeDetailScreen(MScreen):
         super().__init__()
         self.ctx = ctx
         self.node_name = node_name
+        self.reveal = False
+        self.explain = load_preference(ctx.paths.ui_file, 'explain', bool) is not False
         self.error = None
         try:
             self.item = ctx.find(node_name)
@@ -54,16 +107,36 @@ class NodeDetailScreen(MScreen):
 
     # ============================= 内容 =============================
 
-    def summary_rows(self):
-        item = self.item
-        if item.state and item.protocol:
-            rows = list(item.protocol.summary(item.state['options']).items())
-            rows += [(tr('服务器地址'), item.state.get('public_ip')),
-                     (tr('部署时间'), self.when(item.state.get('created'))),
-                     (tr('更新时间'), self.when(item.state.get('updated')))]
-            return rows
-        return [(tr('类型'), item.listener.get('type')), (tr('端口'), listener_ports(item.listener)),
-                (tr('安全层 / 伪装'), listener_security(item.listener))]
+    def parameters(self):
+        """参数表: 名称、内容和讲解三栏, 窄窗口中讲解在内容下方"""
+        item, state = self.item, self.item.state or {}
+        main, others = node_fields(item, self.app.setup.certs.get(item.name), self.reveal)
+        if not state:
+            others.append((tr('类型'), str(item.listener.get('type')), 'foreground'))
+        times = [(tr('部署时间'), self.when(state['created']), 'foreground')] if state.get('created') else []
+        if state.get('updated') and state.get('updated') != state.get('created'):
+            times.append((tr('更新时间'), self.when(state['updated']), 'foreground'))
+        fields = main + others + times
+        labels = max(cell_len(label) for label, _, _ in fields) + 2
+        values = min(max(cell_len(value) for _, value, _ in fields), VALUE_WIDTH) + 2
+        room = self.query_one('#params').size.width - labels - values
+        rows = []
+        for title, group in ((tr('客户端连接时要用的'), main), (tr('其它参数'), others + times)):
+            if not group:
+                continue
+            rows += [ink(''), ink((title, "bold $heading"))]
+            for label, value, color in group:
+                note = glossary.explain(label) if self.explain else ''
+                notes = wrap(note, room if room >= 24 else values) if note else []
+                content = wrap(value, values - 2)
+                aside = notes if room >= 24 else []
+                for index in range(max(len(content), len(aside))):
+                    rows.append(ink((pad(label if index == 0 else '', labels), "$faint"),
+                                    (pad(content[index] if index < len(content) else '', values), f"${color}"),
+                                    (aside[index] if index < len(aside) else '', "$muted")))
+                if notes and not aside:
+                    rows += [ink((" " * labels + line, "$muted")) for line in notes]
+        return rows_of(*rows[1:])
 
     @staticmethod
     def when(value):
@@ -82,10 +155,13 @@ class NodeDetailScreen(MScreen):
 
         port = item.listener.get('port')
         transports = tuple(client.firewall) if client else listener_transports(item.listener)
-        lines += ["", tr('防火墙需要放行端口 {port} ({v0}):').format(port=port, v0='/'.join(t.upper() for t in transports))]
-        for system, commands in hints.firewall_commands(port, transports).items():
-            lines.append(f"  {system}:")
-            lines += [f"    {command}" for command in commands]
+        info = self.ctx.firewall.info
+        if info.filtering:
+            lines += ["", tr('防火墙({kind}):').format(kind=info.kind)]
+            lines += [(tr('  ✓ {port} 已放行') if info.state(int(port), proto) == OPEN else tr('  ✗ {port} 被拦住了, 按 w 去放行')).format(
+                port=f"{port}/{proto.upper()}") for proto in transports]
+        else:
+            lines += ["", tr('这台服务器没有拦截端口; 云服务商的安全组要放行 {port} ({v0})').format(port=port, v0='/'.join(t.upper() for t in transports))]
 
         lines += ["", tr('服务管理:')]
         lines += [f"  {label}: {command}" for label, command in hints.service_commands(self.ctx.deployment())]
@@ -121,13 +197,13 @@ class NodeDetailScreen(MScreen):
             return
         listener = self.item.listener
         title = ink(code_chip(self.item.label), " ", (self.item.name, "bold $heading"), "   ",
-                    chip(self.item.label, TAG_COLORS['transport']), " ", chip(listener_ports(listener), TAG_COLORS['transport']), " ",
-                    chip(listener_security(listener), TAG_COLORS['feature']))
+                    chip(self.item.label, color_for(self.item.label)), " ", chip(listener_ports(listener), TAGS['transport']), " ",
+                    chip(listener_security(listener), TAGS['security']))
         yield Static(title, classes='protocol-title')
         with TabbedContent(id='tabs'):
-            with TabPane(tr('概要'), id='tab-summary'):
+            with TabPane(tr('参数'), id='tab-summary'):
                 with VerticalScroll():
-                    yield Static(key_value_table(self.summary_rows()))
+                    yield ParameterTable(id='params')
                     yield Static(self.notes_text(), id='notes')
             if self.client:
                 with TabPane(tr('客户端 YAML'), id='tab-yaml'):
@@ -151,7 +227,38 @@ class NodeDetailScreen(MScreen):
                     yield Static(yaml_view(yamlio.dump_block(yamlio.to_plain(self.item.listener))))
         yield Footer()
 
+    def load(self):
+        """参数按当前宽度排列"""
+        for table in self.query('#params'):
+            if self.item is not None and table.size.width:
+                table.update(self.parameters())
+
     # ============================= 操作 =============================
+
+    def action_edit(self):
+        """修改这个节点的设置; 没有部署记录的(手写的入站)在「入站」中编辑"""
+        if self.item is None:
+            return
+        if self.item.state and self.item.protocol:
+            from .deploy import NodeEditScreen
+            self.app.push_screen(NodeEditScreen(self.ctx, self.item))
+            return
+        from .collections import InboundsScreen
+        screen = InboundsScreen(self.ctx)
+        self.app.push_screen(screen)
+        screen.call_after_refresh(screen.open_editor, self.node_name)
+
+    def action_reveal(self):
+        self.reveal = not self.reveal
+        self.load()
+
+    def action_explain(self):
+        """显示或收起参数的讲解(会保存)"""
+        from ...i18n import save_preference
+        self.explain = not self.explain
+        save_preference(self.ctx.paths.ui_file, 'explain', self.explain)
+        self.load()
+        self.notify(tr('已显示讲解') if self.explain else tr('已收起讲解, 按 i 可以再打开'))
 
     def _copy(self, text, what):
         if not text:

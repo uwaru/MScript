@@ -38,8 +38,11 @@ CERT_MODES = (
     ('domain', tr("域名证书: Let's Encrypt 正式证书(需要指向本机 IP 的域名)")),
     ('ip', tr("IP 证书: Let's Encrypt 短期证书(有效期约 6 天, 自动续期)")),
     ('self-signed', tr('自签证书: 不需要域名, 但客户端必须关闭证书校验(有风险)')),
+    ('none', tr('不加密(HTTP): 不需要证书, 只能在信任的局域网里使用')),
 )
-CERT_LABELS = {'domain': tr('域名证书'), 'ip': tr('IP 证书'), 'self-signed': tr('自签证书')}
+CERT_LABELS = {'domain': tr('域名证书'), 'ip': tr('IP 证书'), 'self-signed': tr('自签证书'), 'none': tr('不加密')}
+ACME_MODES = ('domain', 'ip')       # 要向证书机构申请、自动续期的
+LAN_SUFFIXES = ('.lan', '.local', '.home', '.internal', '.home.arpa')
 
 
 def config_path(config_dir):
@@ -61,7 +64,7 @@ class ServerConfig:
     """
     Attributes:
         host: 订阅链接中的地址(域名或 IP)
-        cert_mode: 'domain' / 'ip' / 'self-signed'
+        cert_mode: 'domain' / 'ip' / 'self-signed' / 'none' 不加密, 使用 HTTP
         cert / key: 证书和私钥文件
     """
     host: str
@@ -72,10 +75,15 @@ class ServerConfig:
     email: str = ''
 
     @property
+    def encrypted(self):
+        """用 HTTPS 传输"""
+        return self.cert_mode != 'none'
+
+    @property
     def base_url(self):
         host = f"[{self.host}]" if is_ipv6(self.host) else self.host
-        port = '' if self.port == 443 else f":{self.port}"
-        return f"https://{host}{port}"
+        scheme, default = ('https', 443) if self.encrypted else ('http', 80)
+        return f"{scheme}://{host}" + ('' if self.port == default else f":{self.port}")
 
     def to_dict(self):
         return {'host': self.host, 'port': self.port, 'cert_mode': self.cert_mode, 'cert': self.cert,
@@ -93,7 +101,7 @@ class ServerConfig:
 class Subscription:
     """
     Attributes:
-        token: 访问路径, 订阅链接为 https://host:port/<token>
+        token: 访问路径, 订阅链接为 <服务器地址>/<token>
         file: exports 目录下的客户端配置文件名
         age_recipient: age 公钥; 为空时不加密
         age_identity: MScript 生成的 age 私钥(用户自己提供公钥时为空)
@@ -211,6 +219,15 @@ def is_ipv6(host):
         return False
 
 
+def is_lan(host):
+    """地址只在局域网或 VPN 里能用: 内网 IP, 或 .lan、.local 这类内网里的名称"""
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return host.lower().endswith(LAN_SUFFIXES)
+    return address.is_loopback or address.is_link_local or any(address in net for net in LAN_NETWORKS)
+
+
 def random_token():
     return secrets.token_urlsafe(24)
 
@@ -239,8 +256,7 @@ def host_error(host, cert_mode):
     if cert_mode == 'ip':
         if not is_ip(host):
             return tr('IP 证书需要填写服务器的公网 IP')
-        address = ipaddress.ip_address(host)
-        if address.is_loopback or address.is_link_local or any(address in net for net in LAN_NETWORKS):
+        if is_lan(host):
             return tr("需要公网 IP(Let's Encrypt 无法为内网地址签发证书)")
         return None
     return None if is_ip(host) else validators.domain_error(host)
@@ -253,8 +269,9 @@ def file_error(name):
 
 
 def export_name_error(name):
-    if not re.match(r'^[A-Za-z0-9_.\-\u4e00-\u9fff]{1,64}$', name):
-        return tr('文件名只能包含字母、数字、中文和 . _ -')
+    # \w 包括各种语言的文字; \u200c 是波斯语单词中间的零宽连接符。系统限制文件名的字节数
+    if not re.fullmatch(r'[\w.\-\u200c]{1,64}', name) or len(name.encode('utf-8')) > 200:
+        return tr('文件名只能用文字、数字和 . _ -, 不能有空格')
     return None
 
 

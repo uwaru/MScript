@@ -38,6 +38,8 @@ class AnyTLS(Protocol):
     description = tr('AnyTLS 协议 - TLS(可选 ECH) 或 ShadowTLS/JLS/Restls 伪装')
     listener_name = 'anytls-in-1'
     listener_type = 'anytls'
+    form_options = {'password': 'password', 'padding_scheme': 'padding_scheme'}
+    secret_option = 'password'
     security_modes = ('tls', 'camouflage')
 
     def make_options(self, security, port, password=None, padding_scheme=None, name=None):
@@ -60,11 +62,16 @@ class AnyTLS(Protocol):
                         check=padding_scheme_error),
         ]
 
+    def edit_fields(self):
+        """填充方案直接写内容, 不用文件"""
+        return [forms.Field('padding_scheme', tr('填充方案'), 'area', help=tr('服务端下发给客户端的填充方案, 每行一条; 留空用默认方案。'))
+                if f.key == 'padding_scheme_file' else f for f in self.form_fields()]
+
     def options_from_form(self, values, keys):
         sec = forms.build_security(self, values, keys)
         scheme_file = forms.text(values, 'padding_scheme_file')
         return self.make_options(sec, self.form_port(values), password=forms.text(values, 'password') or None,
-                                 padding_scheme=read_padding_scheme(scheme_file) if scheme_file else None,
+                                 padding_scheme=read_padding_scheme(scheme_file) if scheme_file else values.get('padding_scheme'),
                                  name=self.form_name(values))
 
     def _validate(self, opts):

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from mscript.i18n import tr
 
+import re
 import ssl
 import sys
 from datetime import datetime, timezone
@@ -17,6 +18,8 @@ from .report import NULL_REPORTER
 from .runner import DEFAULT_RUNNER
 
 SERVICE_NAME = "mscript-sub"
+# journalctl -o short-unix 中的一次成功的请求: 1766500000.123456 主机 python3[12]: 198.51.100.7 GET /abc… 200
+REQUEST = re.compile(r'^(?P<time>\d+(?:\.\d+)?) .*?: (?P<source>[0-9A-Fa-f.:]+) GET (?P<path>/\S+) 200$')
 
 
 def unit_text(paths, python=None, project_dir=PROJECT_DIR):
@@ -72,6 +75,21 @@ def is_running(runner=DEFAULT_RUNNER):
         return False
 
 
+def recent_requests(runner=DEFAULT_RUNNER, lines=500):
+    """订阅服务器日志中成功的请求: {隐藏后的访问路径: {来源 IP: 最近一次时间}}; 读不到日志时为空"""
+    try:
+        text = runner.run(["journalctl", "-u", SERVICE_NAME, "-n", str(lines), "--no-pager", "-o", "short-unix"], timeout=15).stdout
+    except CommandError:
+        return {}
+    result = {}
+    for line in text.splitlines():
+        match = REQUEST.match(line)
+        if match:
+            moment = datetime.fromtimestamp(float(match.group('time')), timezone.utc).astimezone()
+            result.setdefault(match.group('path'), {})[match.group('source')] = moment
+    return result
+
+
 def restart(runner=DEFAULT_RUNNER):
     try:
         return runner.run(["systemctl", "restart", SERVICE_NAME], timeout=60).ok
@@ -123,11 +141,14 @@ def certificate_valid(cert_file, key_file, min_days=1):
 
 
 def ensure_certificate(server, paths, runner=DEFAULT_RUNNER, reporter=NULL_REPORTER, reuse=True):
-    """按证书模式准备证书, 写入 server.cert / server.key; 已有有效的同名证书时直接使用
+    """按证书模式准备证书, 写入 server.cert / server.key; 已有有效的同名证书时直接使用, 不加密时不需要
 
     Returns:
         bool: 申请证书时是否临时停止了 mihomo(需要之后重新启动)
     """
+    if not server.encrypted:
+        server.cert = server.key = ''
+        return False
     cert_file, key_file = paths.cert_paths(server.host)
     server.cert, server.key = str(cert_file), str(key_file)
     if reuse and certificate_valid(cert_file, key_file) and server.cert_mode != 'self-signed':

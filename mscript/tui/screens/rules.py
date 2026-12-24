@@ -4,19 +4,21 @@ from __future__ import annotations
 
 from mscript.i18n import tr
 
+from dataclasses import replace
+
 from rich.text import Text
 from textual import on
 from textual.binding import Binding
-from textual.widgets import DataTable, Footer, Static
+from textual.widgets import Button, DataTable, Footer, Static
 
 from ...core import rules
-from ...core.forms import Field
+from ...core.forms import Field, keep_current
 from ..dialogs import ConfirmDialog, InputDialog
 from ..base import MScreen
 from ..components import HintBar, hint_bar
 from ..theme import tone
 from ..visual import code_chip_text
-from ..widgets import header
+from ..widgets import FormView, header
 from .editors import FormScreen
 
 POSITIONS = (('before-match', tr('插在 MATCH 之前(没有 MATCH 时放在最后)')), ('top', tr('放在最前面')),
@@ -31,13 +33,17 @@ def rule_fields(session, adding, listeners, rule_sets):
     targets = [(name, name) for name in session.names('proxy-groups')]
     targets += [(name, name) for name in session.names('proxies')]
     targets += [(name, name) for name in rules.BUILTIN_TARGETS]
-    uses_payload = lambda v: v.get('type') not in ('MATCH', 'RULE-SET') and not (
+    logic = lambda v: v.get('type') in rules.LOGIC_TYPES or v.get('type') == 'SUB-RULE'
+    uses_payload = lambda v: v.get('type') not in ('MATCH', 'RULE-SET') and not logic(v) and not (
         v.get('type') == 'IN-NAME' and listeners)
 
     fields = [
         Field('type', tr('规则类型'), 'select', default='DOMAIN-SUFFIX', choices=types, section=tr('规则')),
         Field('payload', tr('内容'), required=True, section=tr('规则'), visible=uses_payload,
-              help=tr('AND/OR 如 ((DOMAIN,a.com),(NETWORK,udp)); NOT 如 ((DOMAIN,a.com)); SUB-RULE 如 (NETWORK,tcp); 端口如 443 或 8000-9000')),
+              help=tr('端口可以写 443、8000-9000 或用 / 分隔几个; UID 和 DSCP 也一样')),
+        Field('conditions', tr('条件'), 'list', required=True, sep='\n', section=tr('规则'), visible=logic, placeholder="DOMAIN-SUFFIX,example.com",
+              check=conditions_check,
+              help=tr('每行一个条件, 写成 类型,内容。AND 要全部符合, OR 符合一个就行, NOT 和 SUB-RULE 只能有一个条件。按「添加条件」可以从列表里选。')),
         Field('rule_set', tr('规则集合'), 'select', choices=[(name, name) for name in rule_sets], section=tr('规则'),
               visible=lambda v: v.get('type') == 'RULE-SET'),
         Field('listener', tr('入站'), 'select', choices=[(name, name) for name in listeners], section=tr('规则'),
@@ -56,6 +62,28 @@ def rule_fields(session, adding, listeners, rule_sets):
     return fields
 
 
+def conditions_check(value, values, ctx):
+    """条件的格式, 以及 NOT 和 SUB-RULE 只能有一个条件"""
+    try:
+        rules.parse_logic_payload(wrap_conditions(value))
+    except ValueError as e:
+        return str(e)
+    if values.get('type') in ('NOT', 'SUB-RULE') and len(value) != 1:
+        return tr('{type} 只能有一个条件; 几个条件请写成一行 AND,((...),(...)) 或 OR,((...),(...))').format(type=values['type'])
+    return None
+
+
+def wrap_conditions(items):
+    """['DOMAIN,a.com', 'NETWORK,udp'] → '((DOMAIN,a.com),(NETWORK,udp))'"""
+    return "(" + ",".join(f"({item})" for item in items) + ")"
+
+
+def split_conditions(rule):
+    """规则中的条件, 每个写成一行"""
+    payload = f"({rule.payload})" if rule.type == 'SUB-RULE' else rule.payload
+    return [",".join(item) for item in rules.parse_logic_payload(payload)]
+
+
 def rule_values(rule):
     values = {'type': rule.type, 'payload': rule.payload, 'target': rule.target,
               'no_resolve': 'no-resolve' in rule.params, 'src': 'src' in rule.params}
@@ -65,6 +93,8 @@ def rule_values(rule):
         values['listener'] = rule.payload
     elif rule.type == 'SUB-RULE':
         values['sub_rule'] = rule.target
+    if rule.type == 'SUB-RULE' or rule.type in rules.LOGIC_TYPES:
+        values['conditions'] = split_conditions(rule)
     return values
 
 
@@ -74,6 +104,10 @@ def rule_from(values):
         payload = values.get('rule_set') or ''
     elif rule_type == 'IN-NAME' and values.get('listener'):
         payload = values['listener']
+    elif rule_type in rules.LOGIC_TYPES:
+        payload = wrap_conditions(values.get('conditions') or [])
+    elif rule_type == 'SUB-RULE':
+        payload = wrap_conditions(values.get('conditions') or [])[1:-1]
     else:
         payload = (values.get('payload') or '').strip()
     target = values.get('sub_rule') if rule_type == 'SUB-RULE' else values.get('target')
@@ -85,7 +119,43 @@ def rule_from(values):
     return rules.Rule(rule_type, '' if rule_type == 'MATCH' else payload, target or '', tuple(params))
 
 
+class RuleFormScreen(FormScreen):
+    """规则的表单; 逻辑规则可以从列表里选类型来添加条件"""
+
+    def __init__(self, session, listeners, rule_sets, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.session, self.listeners, self.rule_sets = session, listeners, rule_sets
+
+    def extra_buttons(self):
+        yield Button(tr('添加条件'), id='add-condition')
+
+    def on_mount(self):
+        super().on_mount()
+        self.show_condition_button()
+
+    @on(FormView.Edited)
+    def show_condition_button(self):
+        kind = self.form.values.get('type')
+        self.query_one('#add-condition').display = kind in rules.LOGIC_TYPES or kind == 'SUB-RULE'
+
+    @on(Button.Pressed, '#add-condition')
+    def add_condition(self):
+        fields = [f for f in rule_fields(self.session, False, self.listeners, self.rule_sets) if f.key in ('type', 'payload', 'rule_set', 'listener')]
+        fields[0] = replace(fields[0], choices=[item for item in fields[0].choices if item[0] not in ('MATCH', 'SUB-RULE', *rules.LOGIC_TYPES)])
+
+        def save(values):
+            rule = rule_from(dict(values, target='DIRECT'))
+            line = f"{rule.type},{rule.payload}"
+            error = rules.payload_error(rule.type, rule.payload)
+            if error:
+                return error
+            self.form.set_value('conditions', [*(self.form.values.get('conditions') or []), line])
+            return None
+        self.app.push_screen(FormScreen(tr('添加条件'), fields, {}, save, saved_message='', save_label=tr('添加')))
+
+
 class RulesScreen(MScreen):
+    RAIL = 'overview'
     SUB_TITLE = tr('规则')
     BINDINGS = [
         Binding('escape', 'app.pop_screen', tr('返回')),
@@ -118,8 +188,11 @@ class RulesScreen(MScreen):
         yield Footer()
 
     def on_mount(self):
-        self.query_one('#rules', DataTable).add_columns("#", tr('类型'), tr('内容'), tr('出站'), tr('参数'), tr('检查'))
+        self.prepare()
         self.load()
+
+    def prepare(self):
+        self.query_one('#rules', DataTable).add_columns("#", tr('类型'), tr('内容'), tr('出站'), tr('参数'), tr('检查'))
 
     def on_screen_resume(self):
         self.load()
@@ -198,7 +271,7 @@ class RulesScreen(MScreen):
             lines.insert(index, line)
             self.save_lines(lines, select=index)
             return None
-        self.app.push_screen(FormScreen(tr('{title_text} · 新增规则').format(title_text=self.title_text), rule_fields(self.session, True, listeners,
+        self.app.push_screen(RuleFormScreen(self.session, listeners, rule_sets, tr('{title_text} · 新增规则').format(title_text=self.title_text), rule_fields(self.session, True, listeners,
                                                                                    rule_sets), {}, save))
 
     def action_edit(self):
@@ -225,8 +298,8 @@ class RulesScreen(MScreen):
             lines[index] = new_line
             self.save_lines(lines, select=index)
             return None
-        self.app.push_screen(FormScreen(tr('{title_text} · 编辑第 {v0} 条').format(title_text=self.title_text, v0=index + 1),
-                                        rule_fields(self.session, False, listeners, rule_sets), rule_values(rule),
+        self.app.push_screen(RuleFormScreen(self.session, listeners, rule_sets, tr('{title_text} · 编辑第 {v0} 条').format(title_text=self.title_text, v0=index + 1),
+                                        keep_current(rule_fields(self.session, False, listeners, rule_sets), rule_values(rule)), rule_values(rule),
                                         save))
 
     @on(DataTable.RowSelected)

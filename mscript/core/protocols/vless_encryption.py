@@ -42,6 +42,9 @@ class VlessEncryption(Protocol):
     description = tr('VLESS Encryption - 后量子安全加密协议')
     listener_name = 'vless-encryption-in-1'
     listener_type = 'vless'
+    form_options = {'encryption_mode': 'encryption_mode', 'ticket_time': 'ticket_time', 'rtt_mode': 'rtt_mode', 'padding': 'padding_config',
+                    'uuid': 'uuid'}
+    secret_option = 'uuid'
     # 不使用 TLS, 传输层可放在 CDN/反代之后
     transports = {None: ('tcp', 'ws', 'grpc', 'xhttp')}
     supports_mux = True
@@ -100,6 +103,9 @@ class VlessEncryption(Protocol):
 
     def extra_key_requests(self, values):
         return [('vless-x25519',), ('vless-mlkem768',)]
+
+    def kept_keys(self, opts):
+        return {'vless-x25519': (opts['x25519_private'], opts['x25519_password']), 'vless-mlkem768': (opts['mlkem768_seed'], opts['mlkem768_client'])}
 
     def options_from_form(self, values, keys):
         uuid = forms.text(values, 'uuid') or gen.random_uuid()

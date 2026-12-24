@@ -8,20 +8,22 @@ from __future__ import annotations
 
 from mscript.i18n import tr
 
+from rich.cells import cell_len
 from rich.text import Text
 from ruamel.yaml.comments import CommentedMap
 from textual import on, work
 from textual.binding import Binding
 from textual.widgets import DataTable, Footer, Static
 
-from ...core import groups, links, outbounds, providers, rules, rulesets, yamlio
-from ...core.errors import DownloadError
+from ...core import forms, groups, inbounds, lines, links, options, outbounds, providers, rules, rulesets, session as sessions, tunnels, yamlio
+from ...core.describe import listener_ports, listener_security
+from ...core.errors import ConfigError, DownloadError
 from ...system import net
 from ..dialogs import ChoiceDialog, ConfirmDialog, ImportDialog
 from ..base import MScreen
 from ..components import HintBar, hint_bar
 from ..theme import tone
-from ..visual import code_chip_text
+from ..visual import code_chip_text, pad
 from ..widgets import header
 from .editors import FormScreen, YamlEditScreen
 
@@ -36,6 +38,7 @@ def item_yaml(data):
 class CollectionScreen(MScreen):
     """命名集合的通用管理屏幕, 子类设置 KIND / TITLE / COLUMNS 并实现 row / form / check_item"""
 
+    RAIL = 'modules'
     KIND = ''
     TITLE = ''
     DESCRIPTION = ''
@@ -77,20 +80,29 @@ class CollectionScreen(MScreen):
     def row(self, name, item):
         raise NotImplementedError
 
+    def chip(self, name, item):
+        """名称前面的代号标签"""
+        return code_chip_text(name)
+
     def hint_text(self, count):
         return tr('共 {count} 项 · Enter/e 编辑 · y 以 YAML 编辑 · [ ] 调整顺序').format(count=count)
+
+    def items(self):
+        """[(名称, 条目)]"""
+        return self.session.items(self.KIND)
 
     def load(self, select=None):
         table = self.query_one('#items', DataTable)
         current = select or self.selected_name()
         table.clear()
-        items = self.session.items(self.KIND)
+        items = self.items()
         self.row_names = [name for name, _ in items]
         for index, (name, item) in enumerate(items):
-            cells = list(self.row(name, yamlio.to_plain(item)))
-            first = code_chip_text(str(cells[0]))
+            item = yamlio.to_plain(item)
+            cells = list(self.row(name, item))
+            first = self.chip(str(name), item)
             first.append(f" {cells[0]}", style=f"bold {tone('heading')}")
-            rest = [Text(str(cell), style=tone('foreground' if column == 0 else 'muted'))
+            rest = [cell if isinstance(cell, Text) else Text(str(cell), style=tone('foreground' if column == 0 else 'muted'))
                     for column, cell in enumerate(cells[1:])]
             table.add_row(first, *rest, key=str(index))
         names = self.row_names
@@ -169,6 +181,9 @@ class CollectionScreen(MScreen):
             return
         fields, values = spec
         base = self.session.get_plain(self.KIND, name) if name is not None else None
+        fields = options.finish(fields, base)
+        if base is not None:
+            fields = forms.keep_current(fields, values)
 
         def save(form_values):
             new_name, item = self.build(form_values, base)
@@ -220,7 +235,16 @@ class CollectionScreen(MScreen):
         if name is not None and self.session.move(self.KIND, name, delta):
             self.load(select=name)
 
+    def open_form(self, title, fields, base, save):
+        """编辑一个条目: 只改动表单中修改过的内容; save(新的内容) 返回错误说明"""
+        initial = options.read(fields, base)
+        fields = forms.keep_current(fields, initial)
+        self.app.push_screen(FormScreen(title, fields, initial, lambda values: save(options.edit(fields, base, values, initial))))
+
     # ============================= 公共的可选项 =============================
+
+    def option_choices(self):
+        return options.Choices(self.session.targets(), self.session.names('sub-rules'), self.session.names('rule-providers'))
 
     def download_proxy_choices(self):
         return [('', tr('不使用代理(直接下载)'))] + [(name, name) for name in self.session.targets()]
@@ -228,8 +252,8 @@ class CollectionScreen(MScreen):
 
 class ProxiesScreen(CollectionScreen):
     KIND = 'proxies'
-    TITLE = tr('出站代理 (proxies)')
-    DESCRIPTION = tr('服务器访问目标网站时可以使用的出站, 如 WARP、其它服务器; 按 i 从分享链接或订阅导入')
+    TITLE = tr('线路 (proxies)')
+    DESCRIPTION = tr('服务器访问目标网站时可以走的线路, 如 WARP、别的服务器; 按 i 从分享链接或订阅导入')
     COLUMNS = (tr('名称'), tr('类型'), tr('地址'))
     BINDINGS = CollectionScreen.BINDINGS + [Binding('i', 'import', tr('导入'))]
 
@@ -249,12 +273,27 @@ class ProxiesScreen(CollectionScreen):
         return outbounds.proxy_errors(item, taken)
 
     def action_add(self):
-        choices = [(key, f"{label} ({key})") for key, label, _ in outbounds.TEMPLATES]
+        size = max(cell_len(item.name) for item in lines.TYPES) + 2
 
-        def chosen(key):
-            if key:
-                self.open_yaml(None, outbounds.TEMPLATES_BY_TYPE[key][1])
-        self.app.push_screen(ChoiceDialog(tr('新增出站代理: 选择模板'), choices), chosen)
+        def chosen(kind):
+            if kind:
+                self.edit_line(None, lines.new_line(kind, links.unique_name('WARP' if kind == 'wireguard' else kind, set(self.session.targets()))))
+        self.app.push_screen(ChoiceDialog(tr('新增线路: 选择类型'), [(item.key, pad(item.name, size) + item.note) for item in lines.TYPES],
+                                          tr('有分享链接的话, 取消后按 i 直接导入更快')), chosen)
+
+    def open_editor(self, name):
+        line = self.session.get_plain(self.KIND, name)
+        if line.get('type') in lines.TYPES_BY_KEY:
+            self.edit_line(name, line)
+        else:
+            self.open_yaml(name)
+
+    def edit_line(self, name, line):
+        """用表单编辑一条线路; name 为 None 时是新增"""
+        kind = lines.TYPES_BY_KEY[line['type']]
+        fields = lines.form_fields(kind.key, self.option_choices(), line, set(self.session.targets()), name)
+        self.open_form(f"{self.TITLE} · {tr('新增 {kind}').format(kind=kind.name) if name is None else name}", fields, line,
+                       lambda item: self.save_item(str(item.get('name') or ''), item, name))
 
     def action_import(self):
         def chosen(result):
@@ -377,7 +416,7 @@ class GroupsScreen(CollectionScreen):
         taken = set(self.session.targets())
         members = groups.member_choices(self.session.names('proxies'), self.session.names(self.KIND), exclude=name)
         provider_choices = [(n, n) for n in self.session.names('proxy-providers')]
-        fields = groups.form_fields(taken, members, provider_choices, current=name)
+        fields = groups.form_fields(taken, members, provider_choices, current=name, dynamic=sessions.includes_all(group or {}))
         return fields, groups.values_from(group) if group else {}
 
     def build(self, values, base):
@@ -497,3 +536,164 @@ class SubRulesScreen(CollectionScreen):
             if error:
                 errors.append(tr('第 {index} 条 {line}: {error}').format(index=index, line=line, error=error))
         return errors
+
+
+class InboundsScreen(CollectionScreen):
+    """所有入站: 已部署的节点(在节点的编辑页面修改)、手写的入站, 以及本地代理、透明代理和端口转发等"""
+
+    KIND = 'listeners'
+    TITLE = tr('入站 (listeners)')
+    DESCRIPTION = tr('流量从哪里进来: 部署的节点, 以及本地代理、透明代理、端口转发等。按 a 新增')
+    COLUMNS = (tr('名称'), tr('类型'), tr('监听'), tr('加密和伪装'), tr('来自哪里'))
+
+    def deployed(self):
+        """部署的节点: 名称 → DeployedListener"""
+        if self.ctx.scope == 'client':
+            return {}
+        try:
+            return {item.name: item for item in self.ctx.listeners() if item.state and item.protocol}
+        except ConfigError:
+            return {}
+
+    def load(self, select=None):
+        self.nodes = self.deployed()
+        super().load(select)
+
+    def row(self, name, item):
+        kind = inbounds.TYPES_BY_KEY[item['type']].name if item.get('type') in inbounds.TYPES_BY_KEY else str(item.get('type') or '')
+        where = Text("● ", style=tone('ok')).append(tr('部署的节点'), style=tone('foreground')) if name in self.nodes else Text(tr('自己加的'), style=tone('muted'))
+        address = f"{item.get('listen') or '0.0.0.0'} · {listener_ports(item)}" if item.get('type') != 'tun' else listener_ports(item)
+        return name, kind, address, listener_security(item), where
+
+    def action_add(self):
+        size = max(cell_len(item.name) for item in inbounds.TYPES) + 2
+
+        def chosen(kind):
+            if kind:
+                self.edit_inbound(None, inbounds.new_inbound(kind, links.unique_name(f"{kind}-in", set(self.session.names(self.KIND)))))
+        self.app.push_screen(ChoiceDialog(tr('新增入站: 选择类型'), [(item.key, pad(item.name, size) + item.note) for item in inbounds.TYPES],
+                                          tr('代理节点在总览按 n 部署, 会自动准备证书和客户端配置')), chosen)
+
+    def open_editor(self, name):
+        if name in self.nodes:
+            from .deploy import NodeEditScreen
+            self.app.push_screen(NodeEditScreen(self.ctx, self.nodes[name]))
+            return
+        entry = self.session.get_plain(self.KIND, name)
+        if entry is None:
+            return
+        if entry.get('type') in inbounds.KINDS:
+            self.edit_inbound(name, entry)
+        else:
+            self.open_yaml(name)
+
+    def edit_inbound(self, name, entry):
+        """用表单编辑一个入站; name 为 None 时是新增"""
+        fields = inbounds.form_fields(entry['type'], self.option_choices(), entry, set(self.session.names(self.KIND)), name)
+        self.open_form(f"{self.TITLE} · {tr('新增') if name is None else name}", fields, entry,
+                       lambda item: self.save_item(str(item.get('name') or ''), item, name))
+
+    def save_item(self, name, item, old_name):
+        errors = super().save_item(name, item, old_name)
+        if not errors and inbounds.is_open_proxy(yamlio.to_plain(item), self.session.data):
+            self.notify(tr('它没有密码, 又不是只监听本机: 能连到这个端口的人都能用它上网。加一个用户, 或把监听地址改成 127.0.0.1'),
+                        title=tr('{name} 任何人都能使用').format(name=name), severity='warning', timeout=12)
+        return errors
+
+    def check_item(self, name, item, old_name):
+        errors = inbounds.errors(yamlio.to_plain(item), [yamlio.to_plain(entry) for _, entry in self.session.items(self.KIND)], old_name)
+        if name != old_name and name in self.session.names(self.KIND):
+            errors.append(tr('名称 {name} 已存在').format(name=name))
+        return errors
+
+    def to_yaml(self, name, item):
+        return item
+
+    def from_yaml(self, data):
+        if not isinstance(data, dict):
+            raise ValueError(tr('入站需要是一个映射(键: 值)'))
+        return str(data.get('name') or ''), data
+
+    def managed(self, name):
+        """部署的节点不在这里修改 YAML 或删除: 客户端配置要跟着变"""
+        if name in self.nodes:
+            self.notify(tr('这是部署的节点: 按 Enter 编辑, 在节点详情里按 d 删除'), severity='warning')
+            return True
+        return False
+
+    def action_edit_yaml(self):
+        name = self.require_selected()
+        if name is not None and not self.managed(name):
+            self.open_yaml(name)
+
+    def action_delete(self):
+        name = self.require_selected()
+        if name is not None and not self.managed(name):
+            super().action_delete()
+
+
+class TunnelsScreen(CollectionScreen):
+    """端口转发: 列表中的条目没有名称, 用监听地址区分"""
+
+    KIND = 'tunnels'
+    TITLE = tr('端口转发 (tunnels)')
+    DESCRIPTION = tr('把这台服务器上一个端口的流量转发到固定的地址, 可以经过某条线路')
+    COLUMNS = (tr('监听地址'), tr('协议'), tr('转发到'), tr('经过哪条线路'))
+
+    def chip(self, name, item):
+        return Text("⇢", style=tone('focus'))
+
+    @property
+    def entries(self):
+        value = self.session.section('tunnels')
+        return list(value) if isinstance(value, list) else []
+
+    def items(self):
+        return [(f"{index}", entry) for index, entry in enumerate(self.entries)]
+
+    def row(self, name, item):
+        view = tunnels.parse(item)
+        return view['address'], "/".join(view['network']).upper(), view['target'], view['proxy'] or tr('按规则决定')
+
+    def open_editor(self, name):
+        original = self.entries[int(name)] if name is not None else None
+        fields = tunnels.form_fields(self.session.targets())
+        values = tunnels.parse(original) if original is not None else {}
+
+        def save(form_values):
+            values = {key: form_values[key] if key == 'network' else str(form_values[key] or '').strip() for key in ('network', 'address', 'target', 'proxy')}
+            if any(tunnels.parse(entry)['address'] == values['address'] and set(tunnels.parse(entry)['network']) & set(values['network'])
+                   for index, entry in enumerate(self.entries) if str(index) != name):
+                return tr('{address} 已经有一条转发了').format(address=values['address'])
+            entry = tunnels.dump(values, original)
+            if entry is not original:
+                self.session.set_entry('tunnels', None if name is None else int(name), entry)
+                self.load(select=name or str(len(self.entries) - 1))
+            return None
+        self.app.push_screen(FormScreen(f"{self.TITLE} · {tr('新增') if name is None else values['address']}", forms.keep_current(fields, values), values, save))
+
+    def to_yaml(self, name, item):
+        return yamlio.to_yaml_data({'tunnels': [yamlio.to_plain(self.entries[int(name)])]})
+
+    def open_yaml(self, name, text=None):
+        def save(data):
+            entry = (data or {}).get('tunnels') if isinstance(data, dict) else None
+            if not isinstance(entry, list) or len(entry) != 1:
+                return tr('需要是只有一项的 tunnels 列表')
+            self.session.set_entry('tunnels', int(name), yamlio.to_plain(entry[0]))
+            self.load(select=name)
+            return None
+        self.app.push_screen(YamlEditScreen(f"{self.TITLE} (YAML)", item_yaml(self.to_yaml(name, None)), save))
+
+    def action_delete(self):
+        name = self.require_selected()
+        if name is not None:
+            self.session.set_entry('tunnels', int(name), None)
+            self.load()
+
+    def action_move(self, delta):
+        name = self.require_selected()
+        if name is None or not 0 <= int(name) + delta < len(self.entries):
+            return
+        self.session.move_entry('tunnels', int(name), delta)
+        self.load(select=str(int(name) + delta))

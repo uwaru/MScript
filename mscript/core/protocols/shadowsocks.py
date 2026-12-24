@@ -142,6 +142,7 @@ class ShadowSocks(Protocol):
     description = tr('Shadowsocks 协议 - 2022/传统加密, 多用户, obfs/ShadowTLS/JLS/Restls/KCP')
     listener_name = 'ss-in'
     listener_type = 'shadowsocks'
+    form_options = {'cipher': 'cipher', 'password': 'password', 'plugin': 'plugin'}
     supports_mux = True
 
     def make_options(self, cipher, port, password=None, users=None, plugin='none', plugin_config=None,
@@ -238,12 +239,37 @@ class ShadowSocks(Protocol):
             forms.Field('kcp_key', tr('KCP 密钥'), placeholder=forms.RANDOM_PLACEHOLDER, visible=plugin_is('kcp')),
         ]
 
+    def form_values(self, opts):
+        plugin, config = opts['plugin'], opts.get('plugin_config') or {}
+        values = dict(super().form_values(opts), users=forms.format_map(opts.get('users') or {}))
+        if plugin == 'obfs':
+            values.update(obfs_mode=config['mode'], obfs_host=config['host'])
+        elif plugin in CAMOUFLAGE_PLUGINS:
+            values['camouflage_target'] = forms.target_text(config['dest'])
+        elif plugin == 'kcp':
+            values.update(kcp_mode=config['mode'], kcp_crypt=config['crypt'], kcp_key=config['key'])
+        return values
+
+    def kept_keys(self, opts):
+        return {'camouflage': opts['plugin_config']} if opts['plugin'] in CAMOUFLAGE_PLUGINS else {}
+
+    def edit_fields(self):
+        """直接编辑每个用户, 不按数量生成"""
+        users = forms.Field('users', tr('用户'), 'map', visible=lambda values: supports_multi_user(values.get('cipher') or ''),
+                            help=tr('每行一个, 写成 名称: 密码。冒号后面留空会自动生成; 全部删掉就是单用户。'))
+        fields = [users if f.key == 'user_count' else f for f in self.form_fields()]
+        return [forms.replace(f, visible=lambda values: is_2022(values.get('cipher') or '') or not forms.text(values, 'users'))
+                if f.key == 'password' else f for f in fields]
+
     def options_from_form(self, values, keys):
         cipher = values['cipher']
         count = 0
         if supports_multi_user(cipher) and 'user_count' in values:
             count = forms.parse_int(values.get('user_count') or 0)
         users = make_users(cipher, count) if count else None
+        if values.get('users'):
+            users = {name: secret or (gen.ss2022_psk(cipher) if is_2022(cipher) else gen.random_password())
+                     for name, secret in forms.parse_map(values['users']).items()}
         if is_2022(cipher):
             password = forms.text(values, 'password') or gen.ss2022_psk(cipher)
         elif users:
@@ -256,7 +282,7 @@ class ShadowSocks(Protocol):
         if plugin == 'obfs':
             plugin_config = obfs_config(values.get('obfs_mode') or 'http', forms.text(values, 'obfs_host'))
         elif plugin in CAMOUFLAGE_PLUGINS:
-            plugin_config = security.camouflage_config(plugin, forms.text(values, 'camouflage_target'))
+            plugin_config = security.camouflage_config(plugin, forms.text(values, 'camouflage_target'), forms.kept_password(keys, plugin))
         elif plugin == 'kcp':
             plugin_config = kcp_config(values.get('kcp_mode') or 'fast', values.get('kcp_crypt') or 'aes',
                                        forms.text(values, 'kcp_key') or None)

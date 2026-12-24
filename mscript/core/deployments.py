@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Optional
 
-from . import protocols
+from . import nodes, protocols
 from .errors import ConfigError
 from .profile import ServerProfile
 from .protocols import ClientArtifacts
@@ -77,8 +77,8 @@ def apply_listener(config_dir, protocol, opts, public_ip):
         ConfigError: config.yaml 无法解析
     """
     protocol.check(opts)
-    listener = protocol.build_listener(opts)
-    artifacts = protocol.build_client(opts, public_ip)
+    listener = nodes.build_listener(protocol, opts)
+    artifacts = nodes.build_client(protocol, opts, public_ip)
 
     profile = ServerProfile.load(config_dir)
     action = profile.upsert_listener(listener)
@@ -131,7 +131,7 @@ def regenerate_client(config_dir, name, public_ip):
     if not entry:
         raise KeyError(name)
     protocol = protocols.get(entry['protocol'])
-    artifacts = protocol.build_client(entry['options'], public_ip)
+    artifacts = nodes.build_client(protocol, entry['options'], public_ip)
     state.record(name, protocol.key, entry['options'], artifacts, public_ip)
     state.save()
     return artifacts
@@ -171,7 +171,7 @@ def set_cdn(config_dir, name, cdn):
     options = dict(entry['options'])
     options['transport'] = with_cdn(options['transport'], cdn)
     protocol.check(options)
-    artifacts = protocol.build_client(options, entry.get('public_ip'))
+    artifacts = nodes.build_client(protocol, options, entry.get('public_ip'))
     state.record(name, protocol.key, options, artifacts, entry.get('public_ip'))
     state.save()
     return artifacts

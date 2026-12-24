@@ -23,6 +23,8 @@ class ShadowQuic(Protocol):
     description = tr('ShadowQUIC 协议 - QUIC + JLS 伪装, 无需证书')
     listener_name = 'shadowquic-in-1'
     listener_type = 'shadowquic'
+    form_options = {'username': 'username', 'password': 'password', 'congestion_controller': 'congestion_controller', 'bbr_profile': 'bbr_profile'}
+    user_option, secret_option = 'username', 'password'
 
     def make_options(self, port, target=DEFAULT_TARGET, username=None, password=None,
                      congestion_controller='bbr', bbr_profile=None, name=None):
@@ -52,6 +54,9 @@ class ShadowQuic(Protocol):
                         choices=list(CONGESTION_LABELS.items())),
             forms.bbr_profile_field(visible=lambda values: values.get('congestion_controller') == 'bbr'),
         ]
+
+    def form_values(self, opts):
+        return dict(super().form_values(opts), target=forms.target_text(opts['upstream']))
 
     def options_from_form(self, values, keys):
         return self.make_options(self.form_port(values), target=forms.text(values, 'target', DEFAULT_TARGET),

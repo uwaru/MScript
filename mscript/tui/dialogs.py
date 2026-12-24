@@ -12,15 +12,16 @@ from textual.widgets import Button, Checkbox, Input, Label, OptionList, Select, 
 from textual.widgets.option_list import Option
 
 from .base import MDialog
+from .nav import GLOBAL_KEYS
 from .theme import tone
-from .visual import ink
+from .visual import blend, ink, lines
 from .widgets import Toggle, key_value_table
 
 
 def dialog_title(text, danger=False):
     """对话框标题栏: 危险操作为红底, 其它为信号黄色条"""
     if danger:
-        return Static(ink((" ! ", "bold $chip-text on $bad"), (f" {text}", "bold $bad")), classes='dialog-title')
+        return Static(ink((" ! ", "bold $on-bad on $bad"), (f" {text}", "bold $bad")), classes='dialog-title')
     return Static(ink(("▌", "$signal"), (f" {text}", "bold $heading")), classes='dialog-title')
 
 
@@ -234,19 +235,24 @@ class ChoiceDialog(MDialog):
 
 
 class ImportDialog(MDialog):
-    """导入代理: 粘贴分享链接 / 订阅内容, 或填写订阅地址
+    """导入代理或整份配置: 粘贴分享链接 / 订阅内容, 或填写订阅地址
 
     返回 ('text', 内容) 或 ('url', 地址), 取消时返回 None
     """
 
     BINDINGS = [Binding('escape', 'cancel', tr('取消'))]
 
+    def __init__(self, title=tr('导入出站代理'), message=tr('粘贴分享链接(每行一个)、base64 编码的订阅内容或含 proxies 的 YAML:'),
+                 url_message=tr('或者填写订阅地址(一次性导入; 需要自动更新的订阅请添加为代理集合):')):
+        super().__init__()
+        self.title_text, self.message, self.url_message = title, message, url_message
+
     def compose(self):
         with Vertical(classes='dialog dialog-wide'):
-            yield dialog_title(tr('导入出站代理'))
-            yield Static(tr('粘贴分享链接(每行一个)、base64 编码的订阅内容或含 proxies 的 YAML:'), classes='dialog-body')
+            yield dialog_title(self.title_text)
+            yield Static(self.message, classes='dialog-body', markup=False)
             yield TextArea('', id='paste', classes='paste')
-            yield Static(tr('或者填写订阅地址(一次性导入; 需要自动更新的订阅请添加为代理集合):'), classes='dialog-body')
+            yield Static(self.url_message, classes='dialog-body', markup=False)
             yield Input(placeholder="https://...", id='url')
             with Horizontal(classes='buttons'):
                 yield Button(tr('导入'), variant='primary', id='ok')
@@ -275,7 +281,7 @@ class QRDialog(MDialog):
     """分享链接的二维码; 多个链接时用 ← → 切换, c 复制当前链接"""
 
     BINDINGS = [
-        Binding('escape', 'close', tr('关闭')),
+        Binding('escape', 'close', tr('返回')),
         Binding('c', 'copy', tr('复制链接')),
         Binding('left', 'switch(-1)', tr('上一个'), show=False),
         Binding('right', 'switch(1)', tr('下一个'), show=False),
@@ -297,7 +303,7 @@ class QRDialog(MDialog):
             yield Static('', id='qr-hint', classes='hint')
             with Horizontal(classes='buttons'):
                 yield Button(tr('复制链接'), variant='primary', id='copy')
-                yield Button(tr('关闭'), id='close')
+                yield Button(tr('返回'), id='close')
 
     def on_mount(self):
         self.show()
@@ -338,18 +344,7 @@ class HelpDialog(MDialog):
         rows: [(按键, 说明), ...]
     """
 
-    BINDINGS = [Binding('escape', 'close', tr('关闭')), Binding('question_mark', 'close', tr('关闭'), show=False)]
-    GLOBAL_KEYS = (
-        ("Ctrl+P", tr('命令面板: 搜索任意功能、协议、节点和配置模块')),
-        ("?", tr('显示这个帮助')),
-        ("F3", tr('界面设置: 主题、动效、启动动画')),
-        ("Ctrl+T", tr('切换主题(配色会保存)')),
-        ("F2", "Language / " + tr('切换语言')),
-        ("Esc", tr('返回上一页 / 关闭对话框')),
-        ("Tab", tr('在输入框、按钮之间移动')),
-        ("Ctrl+Q", tr('退出')),
-    )
-
+    BINDINGS = [Binding('escape', 'close', tr('返回')), Binding('question_mark', 'close', tr('返回'), show=False)]
     def __init__(self, title, rows):
         super().__init__()
         self.title_text = title
@@ -360,13 +355,13 @@ class HelpDialog(MDialog):
             yield dialog_title(tr('快捷键 · {title_text}').format(title_text=self.title_text))
             with VerticalScroll(classes='dialog-scroll'):
                 yield Static(self.table(tr('当前页面'), self.rows), id='help-page')
-                yield Static(self.table(tr('任何页面'), self.GLOBAL_KEYS), id='help-global')
+                yield Static(self.table(tr('任何页面'), GLOBAL_KEYS), id='help-global')
             with Horizontal(classes='buttons'):
                 yield Button(tr('知道了'), variant='primary', id='close')
 
     def restyle(self):
         self.query_one('#help-page', Static).update(self.table(tr('当前页面'), self.rows))
-        self.query_one('#help-global', Static).update(self.table(tr('任何页面'), self.GLOBAL_KEYS))
+        self.query_one('#help-global', Static).update(self.table(tr('任何页面'), GLOBAL_KEYS))
 
     @staticmethod
     def table(title, rows):
@@ -375,9 +370,9 @@ class HelpDialog(MDialog):
         table = Table(title=title, title_style=f"bold {tone('heading')}", title_justify='left', box=box.SIMPLE_HEAD,
                       show_header=False, expand=True, pad_edge=False, border_style=tone('rule'))
         table.add_column(no_wrap=True, width=14)
-        table.add_column(style=tone('foreground'))
+        table.add_column(style=tone('foreground'), ratio=1)
         for key, description in rows:
-            table.add_row(Text(f" {key} ", style=f"bold {tone('on-signal')} on {tone('signal')}"), description)
+            table.add_row(Text.assemble((f" {key} ", f"bold {tone('chip-text')} on {tone('rule')}")), description)
         return table
 
     @on(Button.Pressed, '#close')
@@ -386,14 +381,18 @@ class HelpDialog(MDialog):
 
 
 class UISettingsDialog(MDialog):
-    """界面设置: 主题、动效等级、启动动画; 修改立即生效并保存"""
+    """界面设置: 主题、色彩、动效、启动动画、语言; 修改立即生效并保存"""
 
-    BINDINGS = [Binding('escape', 'close', tr('关闭'))]
-    MOTION_CHOICES = (('full', tr('完整: 转场、数据过渡、状态动画、庆祝效果')),
-                      ('basic', tr('简化: 只保留转场和数据过渡')),
-                      ('none', tr('关闭: 没有动画(适合很慢的 SSH 连接)')))
+    BINDINGS = [Binding('escape', 'close', tr('返回'))]
+    COLOR_CHOICES = (('auto', tr('自动识别(启动时询问终端)')), ('truecolor', tr('真彩: 1600 万色')),
+                     ('256', tr('256 色: 专门调过的配色')))
+    MOTION_CHOICES = (('full', tr('完整: 换页、数字过渡、移动的光点')),
+                      ('basic', tr('简化: 只保留换页和数字过渡')),
+                      ('none', tr('关闭: 没有动画')))
+    STRIP = ("#101D32", "#1866E0", "#30A890", "#FFDA39", "#E76624", "#C13B9F")
 
     def compose(self):
+        from .. import i18n
         from .theme import THEMES
         from .visual import load_preference
         ours = [theme.name for theme in THEMES]
@@ -401,33 +400,68 @@ class UISettingsDialog(MDialog):
                  'mscript-contrast': tr('MScript 高对比')}
         others = sorted(name for name in self.app.available_themes if name not in ours)
         theme_choices = [(names[name], name) for name in ours] + [(name, name) for name in others]
-        splash = load_preference(self.app.ctx.paths.ui_file, 'splash', bool)
+        path = self.app.ctx.paths.ui_file
+        color = load_preference(path, 'color', str)
         with Vertical(classes='dialog dialog-wide'):
             yield dialog_title(tr('界面设置'))
-            with Horizontal(classes='form-line'):
-                yield Label(tr('主题'), classes='form-label')
-                yield Select(theme_choices, value=self.app.theme if self.app.theme in self.app.available_themes
-                             else 'mscript', allow_blank=False, compact=True, id='set-theme')
-            with Horizontal(classes='form-line'):
-                yield Label(tr('动效'), classes='form-label')
-                yield Select([(label, key) for key, label in self.MOTION_CHOICES], value=self.app.animation_level,
-                             allow_blank=False, compact=True, id='set-motion')
-            with Horizontal(classes='form-line'):
-                yield Label(tr('启动动画'), classes='form-label')
-                yield Toggle('', value=splash is not False, compact=True, id='set-splash')
-            yield Static(tr('设置会保存在界面偏好中; 环境变量 TEXTUAL_ANIMATIONS 会覆盖动效设置'), classes='hint')
+            for label, widget in (
+                    (tr('主题'), Select(theme_choices, allow_blank=False, compact=True, id='set-theme',
+                                        value=self.app.theme if self.app.theme in self.app.available_themes else 'mscript')),
+                    (tr('色彩'), Select([(text, key) for key, text in self.COLOR_CHOICES], allow_blank=False, compact=True,
+                                        id='set-color', value=color if color in ('truecolor', '256') else 'auto')),
+                    ('', Static(id='color-strip')),
+                    (tr('动效'), Select([(text, key) for key, text in self.MOTION_CHOICES], allow_blank=False, compact=True,
+                                        id='set-motion', value=self.app.animation_level)),
+                    (tr('启动动画'), Toggle('', value=load_preference(path, 'splash', bool) is not False, compact=True,
+                                            id='set-splash')),
+                    (tr('语言'), Select([(i18n.label(code), code) for code in i18n.CODES], allow_blank=False, compact=True,
+                                        id='set-language', value=i18n.language()))):
+                with Horizontal(classes='form-line'):
+                    yield Label(label, classes='form-label')
+                    yield widget
+            yield Static(tr('修改后马上生效并保存; 切换语言会重新打开界面'), classes='hint')
             with Horizontal(classes='buttons'):
                 yield Button(tr('完成'), variant='primary', id='close')
+
+    def on_mount(self):
+        super().on_mount()
+        self.show_strip()
+
+    def show_strip(self):
+        """按当前色彩设置画出的渐变和说明, 用来判断终端显示得对不对"""
+        width, stops = 40, self.STRIP
+        parts = []
+        for index in range(width):
+            place = index / (width - 1) * (len(stops) - 1)
+            step = min(int(place), len(stops) - 2)
+            parts.append((" ", f"on {blend(stops[step], stops[step + 1], place - step)}"))
+        note = tr('现在用真彩: 这一条应该平滑过渡; 颜色不对就选 256 色') if self.app.color_depth == 'truecolor' else \
+            tr('现在用 256 色: 这一条是一格一格的')
+        self.query_one('#color-strip', Static).update(lines(ink(*parts), ink((note, "$muted"))))
 
     @on(Select.Changed, '#set-theme')
     def _theme(self, event):
         if event.value and event.value != self.app.theme:
             self.app.theme = event.value
 
+    @on(Select.Changed, '#set-color')
+    def _color(self, event):
+        from .visual import load_preference
+        if event.value and event.value != (load_preference(self.app.ctx.paths.ui_file, 'color', str) or 'auto'):
+            self.app.set_color(event.value)
+            self.show_strip()
+
     @on(Select.Changed, '#set-motion')
     def _motion(self, event):
         if event.value:
             self.app.set_motion(event.value)
+
+    @on(Select.Changed, '#set-language')
+    def _language(self, event):
+        from .. import i18n
+        if event.value and event.value != i18n.language():
+            self.dismiss(None)
+            self.app.call_later(self.app.change_language, event.value)
 
     @on(Checkbox.Changed, '#set-splash')
     def _splash(self, event):

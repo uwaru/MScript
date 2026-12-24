@@ -15,13 +15,19 @@ from mscript.i18n import tr
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .core import deployments, security
-from .core.errors import KeygenError
-from .system import certs, deploy, host, mihomo, service
+from .core import deployments, nodes, security
+from .core.errors import ConfigError, KeygenError
+from .core.profile import ServerProfile
+from .system import apply, certs, deploy, host, mihomo, service
 from .system.report import NULL_REPORTER
 from .system.runner import DEFAULT_RUNNER
 
 BRUTAL_MODULE = Path("/sys/module/brutal")
+
+
+def is_kept(request, kept):
+    """编辑节点时不需要重新生成的密钥; ECH 换了外层域名时要重新生成"""
+    return request[0] in kept and (request[0] != 'ech' or kept.get('ech_name') == request[1])
 
 
 @dataclass
@@ -31,6 +37,7 @@ class Prepared:
     method: str
     options: dict
     warnings: list = field(default_factory=list)
+    previous: dict = None      # 编辑节点时原来的选项
 
     @property
     def name(self):
@@ -60,22 +67,31 @@ class DeployWorkflow:
 
     # ============================= 第一步 =============================
 
-    def prepare(self, protocol, values):
+    def prepare(self, protocol, values, previous=None, fields=None):
         """检查依赖、(systemd 部署时)安装 mihomo、生成密钥、组装选项
 
         Args:
             values: 表单中显示的字段的取值
+            previous: 编辑已部署的节点时原来的选项, 没有改动的密钥继续使用
+            fields: 编辑表单的字段(nodes.edit_fields)
         Raises:
             MScriptError: 缺少依赖、下载失败、密钥生成失败、选项不合法(ValidationError)
         """
         method = values.get('method') or 'systemd'
         self.reporter.step(tr('检查运行环境'))
         deploy.prepare_runtime(method, self.paths, self.runner, self.reporter)
-        keys, warnings = self.generate_keys(protocol.key_requests(values))
-        options = protocol.options_from_form(values, keys)
-        warnings += self.option_warnings(options)
+        requests = protocol.key_requests(values)
+        if previous is None:
+            keys, warnings = self.generate_keys(requests)
+            options = protocol.options_from_form(values, keys)
+        else:
+            kept = protocol.kept_keys(previous)
+            keys, warnings = self.generate_keys([request for request in requests if not is_kept(request, kept)])
+            options = nodes.edited_options(protocol, previous, fields, values, {**kept, **keys})
+        if previous is None or options.get('security') != previous.get('security') or options.get('mux') != previous.get('mux'):
+            warnings += self.option_warnings(options)
         self.reporter.success(tr('配置已生成, 等待确认'))
-        return Prepared(protocol, method, options, warnings)
+        return Prepared(protocol, method, options, warnings, previous)
 
     def generate_keys(self, requests):
         """按 key_requests 生成密钥, 返回 (密钥字典, 警告列表)
@@ -137,7 +153,10 @@ class DeployWorkflow:
             ApplyResult
         """
         sec = prepared.options.get('security')
-        certs.prepare_certificate(sec, self.paths, self.runner, self.reporter)
+        if not self.has_certificate(prepared):
+            certs.prepare_certificate(sec, self.paths, self.runner, self.reporter)
+        if prepared.previous is not None:
+            self.check_listener(nodes.build_listener(prepared.protocol, prepared.options))
 
         self.reporter.step(tr('写入配置'))
         result = deployments.apply_listener(self.paths.config_dir, prepared.protocol, prepared.options, public_ip)
@@ -152,6 +171,21 @@ class DeployWorkflow:
         deploy.start_service(prepared.method, self.paths, self.runner, self.reporter,
                              settle_seconds=self.settle_seconds)
         return result
+
+    def has_certificate(self, prepared):
+        """编辑节点时没有改证书设置, 证书文件也还在"""
+        sec = prepared.options.get('security') or {}
+        return (prepared.previous is not None and sec.get('mode') == 'tls' and sec == prepared.previous.get('security')
+                and all(path.exists() for path in self.paths.cert_paths(sec['domain'])))
+
+    def check_listener(self, listener):
+        """写入之前用 mihomo -t 检查修改后的配置; 有错误时抛 ConfigError, 原来的配置不变"""
+        self.reporter.step(tr('检查有没有写错'))
+        profile = ServerProfile.load(self.paths.config_dir)
+        profile.upsert_listener(listener)
+        result = apply.check_text(profile.dumps(), self.paths, self.runner)
+        if result.ok is False:
+            raise ConfigError(tr('mihomo 不接受这些设置, 没有写入: {output}').format(output=result.output))
 
     # ============================= 删除 =============================
 

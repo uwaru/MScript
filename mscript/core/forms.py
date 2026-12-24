@@ -5,6 +5,10 @@
     kind='select' → 选项值    kind='bool' → bool
     kind='list'   → [str]    (输入框中用 sep 分隔, 默认逗号)
     kind='multi'  → [选项值]  (多选, 保持选择的顺序)
+    kind='area'   → str      (多行文字)
+    kind='map'    → str      (每行一项 "名称: 内容", 用 parse_map 解析)
+    kind='yaml'   → str      (一段 YAML, 用于嵌套很深的少见设置)
+list 的 sep 为换行时用多行输入框, 每行一项。
 字段可以按其它字段的当前值决定是否显示(visible)和可选项(choices)。
 本模块还提供各协议共用的字段组(部署方式/名称/端口、安全层、传输层、多路复用)以及对应的选项构造函数。
 """
@@ -13,10 +17,11 @@ from __future__ import annotations
 
 from mscript.i18n import tr
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Optional
 
-from . import gen, security, transport as tp, validators
+from . import gen, security, transport as tp, validators, yamlio
+from .errors import ConfigError
 from .ports import find_port_conflict
 
 SECTION_BASIC = tr('基本设置')
@@ -34,6 +39,7 @@ CERT_CHOICES = (
     ('self-signed', tr('自签证书 (客户端需要跳过证书验证)')),
 )
 RANDOM_PLACEHOLDER = tr('留空随机生成')
+TEXT_KINDS = ('text', 'area', 'map', 'yaml')
 
 
 @dataclass
@@ -46,7 +52,13 @@ class Field:
         visible: visible(values) 为假时隐藏该字段(隐藏的字段不校验、不取值)
         check: check(value, values, ctx) 返回错误说明, 合法时返回 None
         required: text / list / multi 字段是否必填
+        needed: needed(values) 为真时必须填写, 用于由其它字段决定的必填项
         optional: int 字段允许留空(取值为 None)
+        path: 在配置条目中的位置, 如 ('ws-opts', 'path'); None 表示就是 key
+        codec: 配置中的内容与表单取值的转换方式, 见 core.options
+        advanced: 少用的设置, 打开「显示全部设置」或配置中已经有时才显示
+        load: load(条目) 计算取值, 用于不直接对应某个位置的字段
+        apply: apply(条目, 取值) 修改条目, 与 load 配合使用
     """
     key: str
     label: str
@@ -59,8 +71,18 @@ class Field:
     visible: Optional[Callable[[dict], bool]] = None
     check: Optional[Callable[[Any, dict, 'FormContext'], Optional[str]]] = None
     required: bool = False
+    needed: Optional[Callable[[dict], bool]] = None
     optional: bool = False
     sep: str = ','
+    path: Optional[tuple] = None
+    codec: str = ''
+    advanced: bool = False
+    load: Optional[Callable[[dict], Any]] = None
+    apply: Optional[Callable[[dict, Any], None]] = None
+
+    @property
+    def multiline(self):
+        return self.kind in ('area', 'map', 'yaml') or self.kind == 'list' and self.sep == '\n'
 
     def is_visible(self, values):
         return self.visible is None or bool(self.visible(values))
@@ -81,10 +103,12 @@ class FormContext:
         listeners: config.yaml 中已有的 listener
         deployment: 当前部署方式('systemd' / 'docker' / None)
         random_port: 返回一个未被占用的随机端口
+        editing: 正在编辑的节点名称, 检查端口冲突时跳过它自己
     """
     listeners: list = field(default_factory=list)
     deployment: Optional[str] = None
     random_port: Callable[[], int] = lambda: 20000
+    editing: str = ''
 
 
 # ============================= 取值与校验 =============================
@@ -100,7 +124,7 @@ def initial_values(fields, ctx):
                 value = options[0] if options else None
         elif f.kind == 'bool':
             value = bool(value)
-        elif f.kind == 'text' and value is None:
+        elif f.kind in TEXT_KINDS and value is None:
             value = ''
         elif f.kind == 'list':
             value = parse_list(value, f.sep)
@@ -109,6 +133,58 @@ def initial_values(fields, ctx):
             value = [v for v in (value or []) if v in options]
         values[f.key] = value
     return values
+
+
+def keep_current(fields, values):
+    """编辑已有内容时, 让表单能显示和保留原来的取值
+
+    不在可选项里的取值加为一个选项; 列表中的某一项含有分隔符时改为每行一项, 内容有多行时改用多行输入框。
+    """
+    result = []
+    for f in fields:
+        value = values.get(f.key)
+        if f.kind in ('select', 'multi') and value is not None:
+            known = [v for v, _ in f.options(values)]
+            extra = [v for v in (value if f.kind == 'multi' else [value]) if v not in known]
+            if extra:
+                f = replace(f, choices=_with_extra(f, extra))
+        elif f.kind == 'list' and any(f.sep in str(item) for item in value or []):
+            f = replace(f, sep='\n')
+        elif f.kind == 'text' and '\n' in str(value or ''):
+            f = replace(f, kind='area')
+        result.append(f)
+    return result
+
+
+def _with_extra(f, extra):
+    labels = [(v, tr('不指定, 由 mihomo 决定') if v == '' else tr('{value} (配置中的值)').format(value=v)) for v in extra]
+
+    def choices(values):
+        options = f.options(values)
+        known = [v for v, _ in options]
+        return options + [(v, label) for v, label in labels if v not in known]
+    return choices
+
+
+def merge_changes(base, before, after):
+    """只把表单中改过的内容写进原来的条目
+
+    Args:
+        base: 原来的条目
+        before: 不做修改时表单得到的条目
+        after: 修改后表单得到的条目
+    """
+    result = dict(base)
+    for key in [*after, *(key for key in before if key not in after)]:
+        if key in before and key in after and before[key] == after[key]:
+            continue
+        if key not in after:
+            result.pop(key, None)
+        elif isinstance(after[key], dict) and isinstance(result.get(key), dict):
+            result[key] = merge_changes(result[key], before.get(key) or {}, after[key])
+        else:
+            result[key] = after[key]
+    return result
 
 
 def visible_fields(fields, values):
@@ -142,6 +218,8 @@ def validate(fields, values, ctx):
 def validate_field(f, values, ctx):
     """校验单个字段, 合法时返回 None"""
     value = values.get(f.key)
+    if f.needed and f.needed(values) and (value is None or value == [] or str(value).strip() == ''):
+        return tr('不能为空')
     if f.kind == 'int':
         if f.optional and (value is None or str(value).strip() == ''):
             return None
@@ -152,12 +230,22 @@ def validate_field(f, values, ctx):
     elif f.kind == 'select':
         if value not in [v for v, _ in f.options(values)]:
             return tr('请选择一项')
-    elif f.kind == 'text':
+    elif f.kind in TEXT_KINDS:
         value = (value or '').strip()
         if f.required and not value:
             return tr('不能为空')
         if not value:
             return None
+        if f.kind == 'map':
+            try:
+                parse_map(value)
+            except ValueError as e:
+                return str(e)
+        elif f.kind == 'yaml':
+            try:
+                yamlio.loads(value)
+            except ConfigError as e:
+                return tr('YAML 格式不正确: {e}').format(e=str(e).splitlines()[0])
     elif f.kind == 'list':
         value = parse_list(value, f.sep)
         if f.required and not value:
@@ -183,6 +271,34 @@ def parse_list(raw, sep=','):
     else:
         items = str(raw).replace('\n', sep).split(sep)
     return [item.strip() for item in items if item.strip()]
+
+
+def parse_map(text):
+    """多行 "名称: 内容" → {名称: 内容}; 名称里可以有冒号(如 geosite:cn), 这时后面的冒号要跟着空格
+
+    Raises:
+        ValueError: 有一行不是这种格式, 或名称重复
+    """
+    result = {}
+    for line in str(text or '').splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        name, mark, value = line.partition(': ')
+        if not mark:
+            name, mark, value = (line[:-1], ':', '') if line.endswith(':') else line.partition(':')
+        name = name.strip()
+        if not mark or not name:
+            raise ValueError(tr('「{line}」要写成 名称: 内容').format(line=line))
+        if name in result:
+            raise ValueError(tr('{name} 写了两次').format(name=name))
+        result[name] = value.strip()
+    return result
+
+
+def format_map(items):
+    """{名称: 内容} → 多行文字"""
+    return "\n".join(f"{name}: {value}" for name, value in items.items())
 
 
 def optional_int(values, key):
@@ -212,7 +328,7 @@ def basic_fields(protocol):
         if error:
             return error
         transports = protocol.port_transports(values)
-        conflict = find_port_conflict(value, transports, ctx.listeners, exclude_name=text(values, 'name'))
+        conflict = find_port_conflict(value, transports, ctx.listeners, exclude_name=ctx.editing or text(values, 'name'))
         if conflict:
             return (tr('端口 {value}/{v0} 已被 {v1} ({v2}) 使用').format(value=value, v0='/'.join(transports), v1=conflict.get('name'), v2=conflict.get('type')))
         return None
@@ -313,10 +429,56 @@ def build_security(protocol, values, keys):
     if mode == 'reality':
         private_key, public_key = keys['reality']
         return security.reality(text(values, 'reality_target'), private_key, public_key,
-                                gen.short_id(protocol.short_id_length))
+                                keys.get('short_id') or gen.short_id(protocol.short_id_length))
     if mode == 'camouflage':
-        return security.camouflage(values.get('camouflage_kind') or 'shadow-tls', text(values, 'camouflage_target'))
+        kind = values.get('camouflage_kind') or 'shadow-tls'
+        return security.camouflage(kind, text(values, 'camouflage_target'), kept_password(keys, kind))
     return security.none()
+
+
+def kept_password(keys, kind):
+    """编辑节点时沿用原来的伪装密码; 换了伪装方式时返回 None(重新生成)"""
+    old = keys.get('camouflage') or {}
+    return old.get('password') if old.get('type') == kind else None
+
+
+def target_text(dest):
+    """'www.example.com:443' → 'www.example.com'; 其它端口保留"""
+    return str(dest or '').removesuffix(':443')
+
+
+def security_values(sec):
+    """安全层选项 → 表单取值"""
+    sec = sec or {}
+    mode = sec.get('mode')
+    if mode is None:
+        return {}
+    values = {'security_mode': mode}
+    if mode == 'tls':
+        ech = sec.get('ech') or {}
+        values.update(domain=sec['domain'], cert_type='self-signed' if sec['use_self_signed'] else 'acme', email=sec.get('email') or '', ech=bool(ech))
+        if ech:
+            values['ech_public_name'] = ech['public_name']
+    elif mode == 'reality':
+        values['reality_target'] = target_text(sec['dest'])
+    elif mode == 'camouflage':
+        values.update(camouflage_kind=sec['camouflage']['type'], camouflage_target=target_text(sec['camouflage']['dest']))
+    return values
+
+
+def transport_values(transport):
+    """传输层选项 → 表单取值"""
+    if not isinstance(transport, dict):
+        return {}
+    cdn = tp.cdn_domain(transport)
+    return {'transport': transport['type'], 'path': transport.get('path') or '', 'service_name': transport.get('service_name') or '',
+            'cdn': bool(cdn), 'cdn_domain': cdn or ''}
+
+
+def mux_values(mux):
+    """多路复用选项 → 表单取值"""
+    brutal = (mux or {}).get('brutal') or {}
+    return {'mux': bool(mux), 'brutal': bool(brutal), **({'brutal_up': brutal['up'], 'brutal_down': brutal['down']} if brutal else {})}
 
 
 # ============================= 传输层 =============================
@@ -339,6 +501,7 @@ def transport_fields(protocol):
         Field('transport', tr('传输层'), 'select', default='tcp', choices=choices, section=SECTION_TRANSPORT,
               visible=lambda values: len(choices(values)) > 1),
         Field('path', tr('路径'), placeholder=RANDOM_PLACEHOLDER, section=SECTION_TRANSPORT,
+              check=lambda value, values, ctx: validators.web_path_error(value),
               visible=lambda values: transport_kind(protocol, values) in ('ws', 'xhttp')),
         Field('service_name', tr('gRPC 服务名'), placeholder=RANDOM_PLACEHOLDER, section=SECTION_TRANSPORT,
               visible=lambda values: transport_kind(protocol, values) == 'grpc'),

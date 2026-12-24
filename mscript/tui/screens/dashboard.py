@@ -1,563 +1,489 @@
-"""首页: Logo、实时状态卡片(服务/系统/流量/节点)、节点列表与预览、快捷操作"""
+"""首页: 左侧是健康状况、流量、流量去向和最近动静, 右侧是选中的节点、正在访问的网站和服务器状态"""
 
 from __future__ import annotations
 
 from mscript.i18n import tr
 
 import re
-import time
 
-from rich.text import Text
-from textual import on, work
+from textual import on
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
-from datetime import datetime
+from textual.widgets import Footer, Static
 
-from textual.widgets import Button, DataTable, Digits, Footer, Static
-
-from ... import __version__
 from ...core import yamlio
 from ...core.describe import listener_ports, listener_security
 from ...core.errors import ConfigError
-from ...core.ports import listener_transports
-from ...system import service, stats
+from ...core.ports import listener_transports, main_port
+from ...core.settings import random_secret
+from ..base import MScreen
 from ..cards import Card, CardGrid
 from ..dialogs import QRDialog
-from ..base import MScreen
-from ..theme import tone
-from .. import motion
-from ..charts import mirror, sparkline
-from ..live import LiveTracker
-from ..visual import (TAG_COLORS, blend, chip, code_chip, code_chip_text, human_bytes, human_duration, human_rate, ink,
-                      label_width, level_tone, lines, logo, pad, relative_time, segments, short_rate, signal)
-from ..components import HintBar, hint_bar
-from ..widgets import header
-from .common import delete_node
+from ..events import Event
+from ..flow import FlowMap, NodeView, OutView, TrafficChart
+from ..health import port_state
+from ..live import final_member
+from ..panels import EventsPanel, HealthPanel, NodePanel, ServerPanel, SitesPanel
+from ..theme import slot_of
+from ..visual import chip, human_bytes, human_rate, ink, lines, parse_time, signal
+from .common import delete_node, restart_service
 
-METHOD_NAMES = {'systemd': 'systemd', 'docker': 'Docker'}
-LIVE_INTERVAL = 2.0
+WIDE = 136              # 达到这个宽度时在右侧显示节点详情和服务器状态
+ROOMY = 160             # 达到这个宽度时右侧用完整宽度
+CONTROLLER = "127.0.0.1:9090"
 
-# 没有节点时推荐的协议: (协议, 表单初始值, 标题, 说明, 标签)
+# 没有节点时推荐的协议: (协议, 表单初始值, 标题, 标签, 说明, 适合谁, 要准备什么)
 QUICK_STARTS = (
-    ('vless', {'security_mode': 'reality'}, "Vless + Reality", tr('不需要域名和证书, 部署最省事'), tr('推荐')),
-    ('hysteria2', {}, "Hysteria2", tr('基于 UDP, 网络不稳定时速度更好'), tr('弱网加速')),
-    ('shadowsocks', {}, "Shadowsocks 2022", tr('客户端兼容性最好'), tr('兼容性好')),
-    ('anytls', {}, "AnyTLS", tr('TLS 或 ShadowTLS 等伪装, 流量特征少'), tr('伪装')),
+    ('vless', {'security_mode': 'reality'}, "Vless + Reality", tr('推荐'), tr('别人探测时, 看到的是一个真实的大网站'),
+     tr('大多数人的第一个节点'), tr('不用域名, 也不用证书')),
+    ('hysteria2', {}, "Hysteria2", tr('网络差时更快'), tr('走 UDP, 丢包时也能跑满带宽'),
+     tr('晚高峰卡顿、线路绕远'), tr('安全组要放行 UDP 端口')),
+    ('shadowsocks', {}, "Shadowsocks 2022", tr('兼容性好'), tr('几乎所有客户端都支持'),
+     tr('旧手机、路由器、各种小众客户端'), tr('不用域名, 也不用证书')),
+    ('anytls', {}, "AnyTLS", tr('特征少'), tr('打乱数据长度, 不容易被识别'),
+     tr('对隐蔽性要求高'), tr('客户端要比较新')),
 )
-
-
-def status_text(method, running, version, config_file):
-    """服务状态的一段文字(服务管理页面使用)"""
-    if not method:
-        state = ("—", "$faint")
-    elif running:
-        state = (tr('● 运行中'), "bold $ok")
-    else:
-        state = (tr('○ 未运行'), "bold $bad")
-    return ink((tr('部署方式 '), "$muted"), (METHOD_NAMES.get(method, tr('未部署')), "bold $heading"),
-               (tr('   状态 '), "$muted"), state,
-               ("   mihomo ", "$muted"), (version or tr('未安装'), "bold $heading"),
-               (tr('\n配置文件 '), "$muted"), (str(config_file), "$foreground"))
 
 
 def short_version(version):
     """mihomo -v 输出中的版本号, 如 v1.19.35"""
     if not version:
-        return tr('未安装')
+        return None
     match = re.search(r'v\d+\.\d+\.\d+\S*', version)
     return match.group(0) if match else version
 
 
-def service_card(method, running, version, process, pulse=None):
-    """pulse: 0..1, 运行中圆点的明暗(呼吸动效), None 时为正常亮度"""
-    if not method:
-        return lines(ink((tr('○ 未部署'), "bold $faint")),
-                     ink((tr('部署第一个节点后自动安装'), "$muted")))
-    if running:
-        dot = "bold $ok" if pulse is None else f"bold {blend(tone('ok'), tone('surface'), 0.65 * pulse)}"
-        label = tr('● 运行中')
-        state = [(label[:1], dot), (label[1:], "bold $ok")]
-    else:
-        state = [(tr('○ 未运行'), "bold $bad")]
-    rows = [ink(*state, ("  " + METHOD_NAMES[method], "$muted")),
-            ink(("mihomo ", "$muted"), (short_version(version), "bold $heading"))]
-    if process:
-        rows.append(ink((tr('运行 '), "$muted"), (human_duration(process.uptime), "$heading")))
-        rows.append(ink((tr('内存 '), "$muted"), (human_bytes(process.rss), "$heading")))
-    return lines(*rows)
+def quick_card(title, tag, description, fits, needs):
+    return lines(ink((title, "bold $heading"), "  ", signal(tag) if tag == tr('推荐') else chip(tag)),
+                 ink((description, "$foreground")),
+                 ink((tr('适合  '), "$faint"), (fits, "$muted")),
+                 ink((tr('准备  '), "$faint"), (needs, "$muted")))
 
 
-def system_card(system, load_history=(), mem_history=()):
-    if not system:
-        return ink((tr('无法读取系统信息'), "$faint"))
-    return lines(
-        ink((system.hostname, "bold $heading")),
-        ink((tr('负载 '), "$muted"), segments(system.load_fraction, 8),
-            (tr(' {load1:.2f}/{cpus}核').format(load1=system.load1, cpus=system.cpus), "$heading")),
-        ink((tr('内存 '), "$muted"), segments(system.mem_fraction, 8), (f" {human_bytes(system.mem_used)}", "$heading")),
-        ink((tr('开机 '), "$muted"), (human_duration(system.uptime), "$heading")),
-        ink(sparkline(load_history, 10, f"${level_tone(system.load_fraction)}", scale=1.0), "  ",
-            sparkline(mem_history, 10, f"${level_tone(system.mem_fraction)}", scale=1.0)))
+def rule_names(target):
+    """指向这个出站的规则的简短名称: 规则集合去掉 geosite- / geoip- 前缀, 其它规则为匹配的内容"""
+    names = []
+    for _, line in target.rules:
+        kind, _, rest = line.partition(',')
+        if kind == 'MATCH':
+            continue
+        name = kind if kind in ('AND', 'OR', 'NOT', 'SUB-RULE') else re.sub(r'^(?:geosite|geoip)-', '', rest.split(',')[0])
+        if name not in names:
+            names.append(name)
+    return names
 
 
-def traffic_card(state, up=0.0, down=0.0, connections=0):
-    """state: 'off' 未设置外部控制器 / 'down' 无法连接 / 'ok'"""
-    if state == 'off':
-        return lines(ink((tr('未开启外部控制器'), "bold $muted")),
-                     ink((tr('开启后在这里显示实时流量'), "$faint")),
-                     ink((tr('m → 常规设置 → 外部控制器'), "$faint")))
-    if state == 'down':
-        return lines(ink((tr('等待外部控制器响应…'), "bold $muted")),
-                     ink((tr('mihomo 未运行或地址/密钥不对'), "$faint")))
-    return lines(ink((tr('↓ 下载 '), "bold $info"), (human_rate(down), "bold $heading"),
-                     (tr('  连接 '), "$muted"), (str(connections), "bold $heading")),
-                 ink((tr('↑ 上传 '), "bold $warn"), (human_rate(up), "bold $heading")))
+def reason_text(target):
+    """哪些流量走这个出站"""
+    names = rule_names(target)
+    if target.final:
+        return tr('{names}, 以及没有匹配到规则的').format(names=", ".join(names)) if names else tr('没有匹配到规则的都走这里')
+    return tr('规则 {names}').format(names=", ".join(names)) if names else ''
 
 
-def preview_text(item, live=None):
-    """选中节点的预览; live 为 (连接数, 下载速率, 上传速率)"""
-    listener, client, state = item.listener, item.client, item.state or {}
-    transports = "/".join(t.upper() for t in listener_transports(listener))
-    rows = [ink(code_chip(item.label), " ", (item.label, "bold $heading"), "  ",
-                chip(transports, TAG_COLORS['transport']), " ", chip(listener_security(listener), TAG_COLORS['feature']))]
-    fields = [(tr('名称'), item.name), (tr('端口'), f"{listener.get('port')} ({transports})")]
-    if state.get('public_ip'):
-        fields.append((tr('服务器'), state['public_ip']))
-    if state.get('created'):
-        fields.append((tr('部署于'), f"{str(state['created']).replace('T', ' ')[:16]}  ·  {relative_time(state['created'])}"))
-    fields.append((tr('客户端'), tr('{v0} 个配置').format(v0=len(client.proxies)) if client else tr('没有保存(重新部署后可查看)')))
-    if live:
-        count, down, up = live
-        fields.append((tr('实时'), tr('{count} 个连接 · ↓ {down} · ↑ {up}').format(
-            count=count, down=human_rate(down), up=human_rate(up))))
-    rows.append(ink(""))
-    width = label_width([label for label, _ in fields])
-    for label, value in fields:
-        rows.append(ink((pad(label, width), "$muted"), (str(value), "$heading")))
-    if client and client.uris:
-        uri = client.uris[0]
-        rows += [ink(""), ink((tr('分享链接'), "bold $heading")),
-                 ink((uri if len(uri) <= 140 else uri[:137] + "…", "$info"))]
-    rows.append(ink(""))
-    keys = (("Enter", tr('详情')), ("c", tr('复制链接')), ("y", tr('复制 YAML')), ("v", tr('二维码')))
-    for index in range(0, len(keys), 2):
-        parts = []
-        for key, label in keys[index:index + 2]:
-            parts += [(f" {key:^5} ", "bold $on-signal on $signal"), (" " + pad(label, 12), "$foreground")]
-        rows.append(ink(*parts))
-    return lines(*rows)
+def node_views(setup, hub):
+    """流向图左侧的节点"""
+    reading, snapshot = hub.reading, hub.snapshot
+    inbound = snapshot.by_inbound() if snapshot else {}
+    ports = reading.ports if reading else None
+    views = []
+    for item in setup.nodes:
+        listening = port_state(item, hub.running, ports)
+        state, text = {True: ('ok', tr('监听中')), False: ('bad', tr('未监听'))}.get(
+            listening, ('off', tr('已停止') if reading and not hub.running else "—"))
+        count, down, up = inbound.get(item.name, (0, 0.0, 0.0))
+        devices = len(snapshot.sources(item.name)) if snapshot else 0
+        if snapshot is None:
+            # 没有实时数据时只能从系统的连接表看到 TCP 连接
+            clients = (reading.clients or {}).get(main_port(item.listener)) or {} if reading else {}
+            count = sum(clients.values()) if 'tcp' in listener_transports(item.listener) else None
+            devices = len(clients)
+        security = listener_security(item.listener)
+        views.append(NodeView(item.name, item.label, listener_ports(item.listener), security if security != "—" else '',
+                              state, text, count, devices, down, up,
+                              [sample.nodes.get(item.name, 0.0) for sample in hub.samples],
+                              list(dict.fromkeys(usage.site for usage in snapshot.by_site(item.name))) if snapshot else []))
+    known = {item.name for item in setup.nodes}
+    others = [conn for conn in snapshot.connections if conn.inbound not in known] if snapshot else []
+    if others:
+        views.append(NodeView('', tr('其它入站'), tr('TUN、本地代理等'), '', 'off', '', len(others),
+                              len({conn.source for conn in others}), sum(conn.down_rate for conn in others),
+                              sum(conn.up_rate for conn in others), []))
+    return views
 
 
-def quick_card(title, description, tag):
-    return lines(ink((title, "bold $heading"), "  ", signal(tag) if tag == tr('推荐') else chip(tag, TAG_COLORS['feature'])),
-                 ink((description, "$muted")))
+def _group_view(target, hub, count, down):
+    """代理组: 当前选择的成员、延迟和其它成员"""
+    states, state = hub.proxies, hub.proxies.get(target.name)
+    if state is None or not state.now:
+        return OutView(target.name, target.detail, '', tr('{n} 条规则').format(n=len(target.rules)), reason_text(target), count, down,
+                       slot_of(target.name))
+    member = states.get(final_member(states, target.name))
+    delay = tr('测速失败') if member and member.delay == 0 else f"{member.delay} ms" if member and member.delay else ''
+    spare = []
+    for name in state.members:
+        if name != state.now:
+            other = states.get(final_member(states, name))
+            spare.append(f"{name} {other.delay} ms" if other and other.delay else name)
+    extra = tr('备选 {names}').format(names=", ".join(spare[:3])) if spare else tr('没有备选')
+    return OutView(target.name, f"→ {state.now}", delay, extra, reason_text(target), count, down, slot_of(target.name))
 
 
-def greeting():
-    hour = datetime.now().hour
-    if 5 <= hour < 12:
-        return tr('早上好')
-    if 12 <= hour < 18:
-        return tr('下午好')
-    return tr('晚上好')
+def out_views(setup, hub):
+    """流向图右侧的去向: 规则用到的出站, 直连和拦截排在后面"""
+    snapshot = hub.snapshot
+    usage = snapshot.by_outbound() if snapshot else {}
+    views = []
+    for target in setup.targets:
+        count, down, up = usage.get(target.name, (0, 0.0, 0.0))
+        rules, reason = tr('{n} 条规则').format(n=len(target.rules)), reason_text(target)
+        if target.kind == 'group':
+            views.append(_group_view(target, hub, count, down + up))
+        elif target.kind == 'missing':
+            views.append(OutView(target.name, tr('不存在'), '', rules, slot='bad'))
+        elif target.name == 'DIRECT':
+            views.append(OutView(target.name, tr('直接访问, 不经过代理'), '', reason or rules, '', count, down + up, 'direct'))
+        elif slot_of(target.name) == 'bad':
+            views.append(OutView(target.name, tr('拦截, 不让访问'), '', rules, slot='bad'))
+        else:
+            state = hub.proxies.get(target.name)
+            delay = f"{state.delay} ms" if state and state.delay else ''
+            views.append(OutView(target.name, target.detail, delay, rules, reason, count, down + up, slot_of(target.name)))
+    known = {view.name for view in views}
+    if setup.final is None and 'DIRECT' not in known:
+        count, down, up = usage.get('DIRECT', (0, 0.0, 0.0))
+        views.append(OutView('DIRECT', tr('直接访问, 不经过代理'), '', tr('没有匹配到规则的都走这里'), '', count, down + up, 'direct'))
+        known.add('DIRECT')
+    for name, (count, down, up) in usage.items():
+        if name not in known:
+            views.append(OutView(name, '', '', tr('{n} 个连接').format(n=count), '', count, down + up, slot_of(name)))
+    return sorted(views, key=lambda view: (view.slot == 'bad', view.name == 'DIRECT'))
 
 
-def node_state(item, running, ports):
-    """节点状态: ('ok', 监听中) / ('bad', 未监听) / ('off', 已停止); ports 为 None 时未知"""
-    if not running:
-        return 'off', tr('已停止')
-    if ports is None:
-        return 'off', "—"
-    port = item.listener.get('port')
-    try:
-        port = int(port)
-    except (TypeError, ValueError):
-        return 'off', "—"
-    return ('ok', tr('监听中')) if port in ports else ('bad', tr('未监听'))
+def timeline(setup, hub):
+    """最近动静: 日志和运行中观察到的, 加上部署、修改配置和启动的记录; 新的在前"""
+    items, deployed = hub.events(), []
+    for item in setup.nodes:
+        moment = parse_time((item.state or {}).get('created') or '')
+        if moment is not None:
+            moment = moment.astimezone()
+            deployed.append(moment)
+            items.append(Event(moment, 'info', tr('部署了 {name} ({label})').format(name=item.name, label=item.label)))
+    # 部署时也会备份, 只记录单独修改配置的最近一次
+    changed = next((moment for _, moment in setup.backups
+                    if moment and all(abs((moment - other).total_seconds()) > 5 for other in deployed)), None)
+    if changed:
+        items.append(Event(changed, 'info', tr('改过配置, 之前的已备份'), tr('改坏了可以按 u 恢复')))
+    reading = hub.reading
+    if reading and reading.process:
+        from datetime import timedelta
+        items.append(Event(reading.moment - timedelta(seconds=reading.process.uptime), 'ok', tr('mihomo 启动')))
+    return sorted(items, key=lambda event: event.moment, reverse=True)
 
 
 class DashboardScreen(MScreen):
-    SUB_TITLE = tr('首页')
+    AUTO_FOCUS = None
+    SECTION = 'home'
+    SUB_TITLE = tr('总览')
     BINDINGS = [
         Binding('n', 'deploy', tr('部署节点')),
-        Binding('m', 'modules', tr('配置模块')),
-        Binding('o', 'overview', tr('分流总览')),
-        Binding('k', 'connections', tr('实时连接')),
-        Binding('s', 'service', tr('服务管理')),
-        Binding('l', 'logs', tr('日志')),
-        Binding('b', 'subscription', tr('订阅链接')),
+        Binding('f', 'checkup', tr('体检')),
         Binding('c', 'copy_uri', tr('复制链接')),
-        Binding('y', 'copy_yaml', tr('复制 YAML'), show=False),
         Binding('v', 'show_qr', tr('二维码')),
+        Binding('y', 'copy_yaml', tr('复制 YAML'), show=False),
         Binding('d', 'delete', tr('删除节点'), show=False),
-        Binding('r', 'refresh', tr('刷新'), show=False),
+        Binding('t', 'restart', tr('重启服务'), show=False),
+        Binding('e', 'enable_live', tr('开启实时数据'), show=False),
+        Binding('a', 'apply', tr('应用修改'), show=False),
+        Binding('u', 'backups', tr('备份与恢复'), show=False),
+        Binding('b', 'subscription', tr('订阅链接'), show=False),
+        Binding('m', 'modules', show=False),
+        Binding('o', 'overview', show=False),
+        Binding('k', 'connections', show=False),
+        Binding('s', 'service', show=False),
+        Binding('l', 'logs', show=False),
+        Binding('r', 'refresh', show=False),
         Binding('q', 'app.quit', tr('退出')),
     ]
+    GUIDE = (
+        ('NavRail', tr('导航'), tr('按数字键 1–7 切换页面, 每一项下面是它现在的状态。')),
+        ('#health', tr('有没有事'), tr('平时是一句「一切正常」。出了问题, 这里会说清楚影响、原因和该按哪个键。')),
+        ('#traffic', tr('用了多少流量'), tr('颜色代表流量去了哪。鼠标移到图上, 可以看那一刻的数值。')),
+        ('#flow', tr('流量去了哪'), tr('左边是节点, 右边是去向, 线越粗越快。按 ↑↓ 选一个节点, 它的线会亮起来。')),
+        ('#events', tr('最近动静'), tr('报错会翻译成日常语言, 下面一行是处理建议。点一下可以看日志原文。')),
+        ('#node', tr('选中的节点'), tr('常用操作, 和现在谁在用它。按 Enter 看全部参数, 每一项都有讲解。')),
+        ('#sites', tr('正在访问'), tr('现在连着哪些网站、走哪条线。亮的是选中节点的。')),
+        ('#server', tr('服务器'), tr('CPU、内存、磁盘够不够用, mihomo 占了多少。')),
+    )
 
     def __init__(self, ctx):
         super().__init__()
         self.ctx = ctx
-        self.items = {}
-        self.method = None
-        self.version = None
-        self.running = False
-        self.meter = stats.TrafficMeter(history=240)
-        self.tracker = LiveTracker()
-        self.mihomo_pid = None
-        self.process = None
-        self.ports = None
-        self.per_node = {}
-        self.load_history = []
-        self.mem_history = []
-        self.traffic_state = 'off'
-        self.rates = (0.0, 0.0, 0)
-        self.pulse = 0
-        self.columns = []
 
     # ============================= 布局 =============================
 
     def compose(self):
-        yield header()
-        with Horizontal(id='banner'):
-            yield Static(logo(), id='logo')
-            yield Static(id='tagline')
-        with Horizontal(id='cards'):
-            with Vertical(id='card-service', classes='stat-card'):
-                yield Static(id='status')
-            with Vertical(id='card-system', classes='stat-card'):
-                yield Static(id='system')
-            with Vertical(id='card-traffic', classes='stat-card'):
-                yield Static(id='traffic')
-                yield Static(id='traffic-spark')
-            with Horizontal(id='card-nodes', classes='stat-card'):
-                yield Digits('0', id='node-count')
-                yield Static(id='nodes-info')
-        with Horizontal(id='main'):
-            with Vertical(id='nodes-pane'):
-                yield DataTable(id='nodes', cursor_type='row', zebra_stripes=True)
-                with VerticalScroll(id='welcome'):
+        with Vertical(id='home-top'):
+            yield HealthPanel(id='health')
+        with Horizontal(id='home'):
+            with Vertical(id='home-main'):
+                with VerticalScroll(id='welcome', can_focus=False):
                     yield Static(id='welcome-title')
-                    cards = [Card(key, quick_card(title, description, tag), search_text=title, id=f"quick-{index}",
-                                  classes='card')
-                             for index, (key, _, title, description, tag) in enumerate(QUICK_STARTS)]
-                    cards.append(Card('*', quick_card(tr('全部 13 种协议'), tr('浏览并选择任意协议'), tr('更多')),
+                    cards = [Card(key, quick_card(title, *texts), id=f"quick-{index}", classes='card')
+                             for index, (key, _, title, *texts) in enumerate(QUICK_STARTS)]
+                    cards.append(Card('*', quick_card(tr('全部 13 种协议'), tr('更多'), tr('说出你的情况, 帮你挑合适的'),
+                                                      tr('想自己比较一下'), tr('什么都不用, 先看看也行')),
                                       id='quick-all', classes='card'))
-                    yield CardGrid(*cards, id='quick-starts', card_width=32, card_height=4)
-            yield Static(id='preview')
-        yield hint_bar()
-        with Horizontal(id='actions'):
-            yield Button(tr('✚ 部署节点'), variant='primary', id='act-deploy')
-            yield Button(tr('◈ 配置模块'), id='act-modules')
-            yield Button(tr('◉ 分流总览'), id='act-overview')
-            yield Button(tr('⇅ 实时连接'), id='act-connections')
-            yield Button(tr('▶ 服务管理'), id='act-service')
-            yield Button(tr('≡ 实时日志'), id='act-logs')
-            yield Button(tr('⇪ 订阅链接'), id='act-subscription')
+                    yield CardGrid(*cards, id='quick-starts', card_width=40, card_height=6)
+                yield TrafficChart(self.app.hub, id='traffic', classes='box')
+                yield FlowMap(id='flow', classes='box')
+                yield EventsPanel(id='events', classes='box')
+            with Vertical(id='home-side'):
+                yield NodePanel(id='node', classes='box')
+                yield SitesPanel(id='sites', classes='box')
+                yield ServerPanel(self.app.hub, id='server', classes='box')
         yield Footer()
 
     def on_mount(self):
-        titles = {'#card-service': tr('◆ 服务'), '#card-system': tr('◆ 系统'), '#card-traffic': tr('◆ 实时流量'),
-                  '#card-nodes': tr('◆ 节点')}
-        for selector, title in titles.items():
-            self.query_one(selector).border_title = title
-        self.query_one('#preview').border_title = tr('节点预览')
-        self.update_tagline()
-        self.columns = self.query_one('#nodes', DataTable).add_columns(
-            tr('名称'), tr('协议'), tr('端口'), tr('状态'), tr('实时'), tr('安全层 / 伪装'))
-        self.query_one('#traffic', Static).update(traffic_card('off'))
-        self.query_one('#traffic-spark').display = False
+        self.query_one('#welcome-title', Static).update(lines(
+            ink((tr('三步就能用上'), "bold $heading")),
+            ink((" 1 ", "bold $on-signal on $signal"), (tr(' 选一个协议   '), "$foreground"),
+                (" 2 ", "bold $on-signal on $signal"), (tr(' 看一眼设置, 都有默认值   '), "$foreground"),
+                (" 3 ", "bold $on-signal on $signal"), (tr(' 手机扫码导入'), "$foreground")),
+            ink(""),
+            ink((tr('方向键选择, Enter 开始, 大约一分钟。不知道选哪个就选第一个。'), "$muted"))))
         self.update_layout()
-        self.action_refresh()
-        self.set_interval(LIVE_INTERVAL, self.collect_live)
-        if motion.allowed(self.app, 'full'):
-            self.set_interval(0.15, self.breathe)
+        self.live_update()
 
-    def on_screen_resume(self):
-        self.action_refresh()
-
-    def restyle(self):
-        self.query_one('#logo', Static).update(logo())
-        self.load_nodes()
-        self.show_service()
+    @property
+    def shows_server(self):
+        """右侧已经有服务器状态, 侧栏不再重复"""
+        return not self.has_class('-narrow')
 
     def on_resize(self):
         self.update_layout()
 
     def update_layout(self):
-        width, height = self.size.width or self.app.size.width, self.size.height or self.app.size.height
-        self.set_class(width < 110, '-narrow')
-        self.set_class(height < 30, '-short')
+        width = self.size.width or self.app.size.width
+        self.set_class(width < WIDE, '-narrow')
+        self.set_class(width < ROOMY, '-compact')
 
-    # ============================= 状态一句话 =============================
+    def on_screen_resume(self):
+        self.app.refresh_setup()
 
-    def status_sentence(self):
-        """(语义色, 一句话状态); 有需要处理的问题时语义色为 bad / warn"""
-        if not self.method:
-            if self.items:
-                return 'warn', tr('节点已写入配置, 但还没有检测到 mihomo 部署 · 按 s 查看服务')
-            return 'warn', tr('还没有部署 mihomo · 按 n 部署第一个节点')
-        if not self.running:
-            return 'bad', tr('mihomo 未运行 · 按 s 前往服务管理重启')
-        silent = [name for name, item in self.items.items() if node_state(item, True, self.ports)[0] == 'bad']
-        if silent:
-            return 'bad', tr('{n} 个节点没有在监听端口: {names} · 按 l 查看日志').format(
-                n=len(silent), names=", ".join(silent[:3]))
-        uptime = human_duration(self.process.uptime) if self.process else ''
-        text = tr('一切正常 · {n} 个节点在线').format(n=len(self.items))
-        if uptime:
-            text += tr(' · mihomo 已运行 {uptime}').format(uptime=uptime)
-        return 'ok', text
-
-    def update_tagline(self):
-        level, sentence = self.status_sentence()
-        symbol = {'ok': "●", 'warn': "▲", 'bad': "●"}[level]
-        self.query_one('#tagline', Static).update(lines(
-            ink((tr('Mihomo 服务端部署与管理'), "bold $heading"), "  ", (f"v{__version__}", "$muted")),
-            ink((f"{greeting()}  ", "$muted"), (f"{symbol} ", f"bold ${level}"), (sentence, f"${level}"))))
-        hint = self.query_one('#hint', HintBar)
-        if level == 'bad' and self.items:
-            hint.urgent(sentence)
-        elif self.items:
-            hint.calm(tr('↑↓ 选择节点 · Enter 详情 · c 复制链接 · v 二维码 · k 实时连接 · m 配置分流、出站、DNS 等模块'))
+    def body_widgets(self):
+        """首页的各个面板依次入场"""
+        return [widget for widget in self.query('#health, #traffic, #node, #flow, #sites, #events, #server').results()
+                if widget.display]
 
     # ============================= 数据 =============================
 
-    def action_refresh(self):
-        self.load_nodes()
-        self.load_status()
-        self.collect_live()
+    @property
+    def flow(self):
+        return self.query_one('#flow', FlowMap)
 
-    def load_nodes(self):
-        table = self.query_one('#nodes', DataTable)
-        hint = self.query_one('#hint', HintBar)
-        current = self.selected_name()
-        table.clear()
-        self.items = {}
-        try:
-            items = self.ctx.listeners()
-        except ConfigError as e:
-            hint.urgent(tr('无法读取 config.yaml: {e}').format(e=e))
-            items = []
-        for item in items:
-            self.items[item.name] = item
-            protocol = code_chip_text(item.label)
-            protocol.append(f" {item.label}", style=tone('heading'))
-            table.add_row(
-                Text(item.name, style=f"bold {tone('heading')}"), protocol,
-                Text(listener_ports(item.listener), style=tone('foreground')),
-                self.state_cell(item), self.live_cell(item.name),
-                Text(listener_security(item.listener), style=tone('muted')),
-                key=item.name)
-        names = list(self.items)
-        if current in names:
-            table.move_cursor(row=names.index(current))
-        has_nodes = bool(items)
-        self.set_class(not has_nodes, '-empty')
-        self.query_one('#node-count', Digits).update(str(len(items)))
-        kinds = len({item.label for item in items})
-        chips = [code_chip(label) for label in sorted({item.label for item in items})][:6]
-        self.query_one('#nodes-info', Static).update(lines(
-            ink((tr('个节点'), "bold $heading")),
-            ink((tr('{kinds} 种协议').format(kinds=kinds), "$muted")),
-            ink((tr('{v0} 条分流规则').format(v0=self.rule_count()), "$muted")),
-            ink(*[part for chip_ in chips for part in (chip_, " ")])))
+    def live_update(self):
+        super().live_update()
+        if not self.is_mounted:
+            return
+        app, hub, setup = self.app, self.app.hub, self.app.setup
+        empty = setup.loaded and not setup.nodes and not setup.error
+        self.set_class(empty, '-empty')
+        self.call_after_refresh(self.keep_focus)
+        self.query_one('#health', HealthPanel).show(
+            app.checks, tr('一切正常') if setup.nodes else tr('服务器准备好了'), self.summary())
+        self.query_one('#server', ServerPanel).show(setup, short_version(app.version), app.system_name)
+        if empty:
+            return
+        nodes, outs = node_views(setup, hub), out_views(setup, hub)
+        live = hub.state == 'ok'
+        rates = {pair: down + up for pair, (_, down, up) in hub.snapshot.by_pair().items()} if live else {}
+        known = {node.name for node in nodes}
+        merged = {}
+        for (inbound, out), rate in rates.items():
+            key = (inbound if inbound in known else '', out)
+            merged[key] = merged.get(key, 0.0) + rate
+        hint = tr('线越粗越快, 光点表示正在传输') if live else tr('这是配置里的连接关系; 开启实时数据后会显示速度')
+        self.query_one('#traffic', TrafficChart).show([out.name for out in reversed(outs)], self.traffic_facts())
+        self.flow.show(nodes, outs, merged, live, hint)
+        self.query_one('#events', EventsPanel).show(timeline(setup, hub))
+        self.show_node()
+
+    def keep_focus(self):
+        """焦点始终在看得见的主要内容上: 有节点时是流向图, 没有时是推荐的协议"""
         focused = self.focused
-        if has_nodes:
-            self.show_preview()
-            if focused is None or isinstance(focused, Card):
-                table.focus()
-            motion.stagger([table], dx=0, dy=1)
-        else:
-            if focused is None or focused is table:
-                self.query_one('#quick-starts', CardGrid).focus_first()
-            hint.urgent(tr('尚未部署任何节点, 按 n 部署 · m 配置分流、出站、DNS 等模块'))
-            self.query_one('#welcome-title', Static).update(lines(
-                ink(("▌", "$signal"), (tr(' 还没有部署节点'), "bold $heading")),
-                ink((tr('选择一个开始(方向键 + Enter, 或鼠标点击):'), "$muted"))))
-            motion.stagger(list(self.query('#quick-starts Card')), dx=0, dy=1)
-        self.update_tagline()
-
-    def state_cell(self, item):
-        state, label = node_state(item, self.running, self.ports)
-        symbol = {'ok': "●", 'bad': "▲"}.get(state, "○")
-        return Text(f"{symbol} {label}", style=f"bold {tone(state)}" if state != 'off' else tone('faint'))
-
-    def live_cell(self, name):
-        count, down, up = self.per_node.get(name, (0, 0.0, 0.0))
-        if self.traffic_state != 'ok':
-            return Text("—", style=tone('faint'))
-        text = Text(f"{count:>3} ", style=f"bold {tone('heading')}")
-        text.append(f"↓{short_rate(down):>5}", style=tone('info'))
-        return text
-
-    def rule_count(self):
-        try:
-            return len(self.ctx.session().rules())
-        except ConfigError:
-            return 0
-
-    @work(thread=True, exclusive=True, group='dashboard-status')
-    def load_status(self):
-        method, running, version = self.ctx.service_info()
-        self.app.call_from_thread(self.show_status, method, running, version)
-
-    def show_status(self, method, running, version):
-        self.method, self.running, self.version = method, running, version
-        self.app.set_service_state(method, running)
-        self.show_service()
-        self.update_tagline()
-
-    @work(thread=True, exclusive=True, group='dashboard-live')
-    def collect_live(self):
-        method = self.ctx.deployment()
-        running = service.is_running(method, self.ctx.runner) if method else False
-        system = stats.system_stats(self.ctx.proc)
-        process = None
-        if running:
-            if not self.mihomo_pid or not stats.process_stats(self.mihomo_pid, self.ctx.proc):
-                self.mihomo_pid = stats.find_process("mihomo", self.ctx.proc)
-            process = stats.process_stats(self.mihomo_pid, self.ctx.proc) if self.mihomo_pid else None
-        endpoint = self.ctx.controller()
-        snapshot = self.tracker.fetch(self.ctx) if endpoint and running else None
-        try:
-            ports = set(self.ctx.local_ports())
-        except Exception:
-            ports = None
-        self.app.call_from_thread(self.show_live, method, running, system, process, endpoint, snapshot, ports)
-
-    def show_live(self, method, running, system, process, endpoint, snapshot, ports):
-        self.method, self.running, self.process, self.ports = method, running, process, ports
-        self.app.set_service_state(method, running)
-        self.show_service()
-        if system:
-            self.load_history = (self.load_history + [system.load_fraction])[-30:]
-            self.mem_history = (self.mem_history + [system.mem_fraction])[-30:]
-        self.query_one('#system', Static).update(system_card(system, self.load_history, self.mem_history))
-        spark = self.query_one('#traffic-spark', Static)
-        traffic_label = self.query_one('#traffic', Static)
-        if not endpoint:
-            self.traffic_state = 'off'
-            traffic_label.update(traffic_card('off'))
-            spark.display = False
-        else:
-            totals = stats.TrafficTotals(snapshot.upload_total, snapshot.download_total,
-                                         len(snapshot.connections)) if snapshot else None
-            up, down = self.meter.update(totals, time.monotonic())
-            if snapshot is None:
-                self.traffic_state = 'down'
-                traffic_label.update(traffic_card('down'))
-                spark.display = False
-            else:
-                self.traffic_state = 'ok'
-                self.rates = (up, down, len(snapshot.connections))
-                self.per_node = snapshot.by_inbound()
-                traffic_label.update(traffic_card('ok', up, down, len(snapshot.connections)))
-                spark.display = True
-                width = max((spark.size.width or 30), 10)
-                spark.update(mirror(self.meter.down_rates, self.meter.up_rates, width, height_top=2,
-                                    height_bottom=1))
-        self.refresh_cells()
-        self.show_preview()
-        self.update_tagline()
-
-    def refresh_cells(self):
-        """只更新状态和实时两列(不重建表格, 保留光标位置)"""
-        table = self.query_one('#nodes', DataTable)
-        if len(self.columns) < 5:
+        if focused is not None and focused.region.height:
             return
-        for name, item in self.items.items():
-            try:
-                table.update_cell(name, self.columns[3], self.state_cell(item))
-                table.update_cell(name, self.columns[4], self.live_cell(name), update_width=True)
-            except Exception:
-                continue
+        if self.has_class('-empty'):
+            self.query_one('#quick-starts', CardGrid).focus_first()
+        else:
+            self.flow.focus()
 
-    def show_service(self, pulse=None):
-        self.query_one('#status', Static).update(
-            service_card(self.method, self.running, self.version, self.process, pulse=pulse))
+    def summary(self):
+        """一切正常时的一句话"""
+        setup, hub = self.app.setup, self.app.hub
+        if not setup.nodes:
+            return tr('还没有节点, 从下面选一个协议开始')
+        parts = [tr('{n} 个节点都在监听').format(n=len(setup.nodes))]
+        if hub.state == 'ok':
+            devices = len(hub.snapshot.sources())
+            parts.append(tr('{n} 台设备在用').format(n=devices) if devices else tr('现在没有人在用'))
+        parts.append(tr('最近 10 分钟没有报错'))
+        return " · ".join(parts)
 
-    def breathe(self):
-        """运行中的状态圆点缓慢明暗变化"""
-        if not self.running or self.app.screen is not self:
-            return
-        self.pulse = (self.pulse + 1) % 24
-        self.show_service(pulse=abs(12 - self.pulse) / 12)
+    def traffic_facts(self):
+        """流量图左侧的数字: [(名称, 内容)]"""
+        hub, reading = self.app.hub, self.app.hub.reading
+        sample = hub.samples[-1] if hub.samples else None
+        facts = [(tr('上传'), human_rate(sample.up if sample else 0))]
+        if hub.peak[1]:
+            facts.append((tr('峰值'), (f"{human_rate(hub.peak[0])} · {hub.peak[1]:%H:%M}", human_rate(hub.peak[0]))))
+        snapshot = hub.snapshot
+        if snapshot:
+            facts += [(tr('累计'), f"↓ {human_bytes(snapshot.download_total)}"), ('', f"↑ {human_bytes(snapshot.upload_total)}"),
+                      (tr('连接'), (tr('{n} 个 · {m} 台设备').format(n=len(snapshot.connections), m=len(snapshot.sources())),
+                                    str(len(snapshot.connections))))]
+        elif reading and reading.host.nic_received is not None:
+            facts += [(tr('开机后'), f"↓ {human_bytes(reading.host.nic_received)}"), ('', f"↑ {human_bytes(reading.host.nic_sent)}")]
+        return facts
 
-    # ============================= 节点预览 =============================
+    # ============================= 选中的节点 =============================
 
-    def selected_name(self):
-        table = self.query_one('#nodes', DataTable)
-        if table.row_count == 0:
-            return None
-        row_key, _ = table.coordinate_to_cell_key(table.cursor_coordinate)
-        return row_key.value
-
+    @property
     def selected_item(self):
-        name = self.selected_name()
-        return self.items.get(name) if name else None
+        name = self.flow.selected_name
+        return next((item for item in self.app.setup.nodes if item.name == name), None)
 
-    @on(DataTable.RowHighlighted, '#nodes')
-    def _highlighted(self):
-        self.show_preview()
+    def show_node(self):
+        """右侧的节点和「正在访问」随流向图中选中的节点变化"""
+        hub, setup, flow = self.app.hub, self.app.setup, self.flow
+        snapshot, item = hub.snapshot, self.selected_item
+        node = flow.nodes[flow.selected] if flow.nodes else None
+        chosen = {item.name} if item else set(snapshot.by_inbound()) - {entry.name for entry in setup.nodes} if snapshot else set()
+        self.query_one('#sites', SitesPanel).show(snapshot.by_site() if snapshot else [], chosen, hub.state)
+        panel = self.query_one('#node', NodePanel)
+        panel.display = node is not None
+        if node is None:
+            return
+        if snapshot:
+            sources = [(address, count, down + up) for address, (count, down, up) in snapshot.sources(*chosen).items()]
+        else:
+            clients = (hub.reading.clients or {}).get(main_port(item.listener), {}) if hub.reading and item else {}
+            sources = [(address, count, 0.0) for address, count in clients.items()]
+        panel.show(item, node, sorted(sources, key=lambda entry: (-entry[2], -entry[1])), setup.certs.get(node.name))
 
-    def show_preview(self):
-        item = self.selected_item()
-        preview = self.query_one('#preview', Static)
-        if item:
-            preview.update(preview_text(item, self.per_node.get(item.name) if self.traffic_state == 'ok' else None))
-            preview.border_title = tr('节点预览 · {name}').format(name=item.name)
+    @on(FlowMap.Selected, '#flow')
+    def _selected(self, event):
+        if type(event) is FlowMap.Selected:
+            self.show_node()
 
-    # ============================= 操作 =============================
+    @on(FlowMap.Opened, '#flow')
+    def _opened(self):
+        self.action_detail()
 
-    @on(DataTable.RowSelected, '#nodes')
-    def _open(self, event):
-        self.app.open_node(event.row_key.value)
+    @on(FlowMap.OutboundOpened, '#flow')
+    def _outbound(self):
+        self.action_overview()
 
     @on(Card.Selected, '#quick-starts Card')
     def _quick_start(self, event):
         if event.card.key == '*':
             self.action_deploy()
             return
-        index = int(event.card.id.split('-')[1])
-        key, values = QUICK_STARTS[index][:2]
+        key, values = QUICK_STARTS[int(event.card.id.split('-')[1])][:2]
         self.app.deploy_protocol(key, values=values)
 
-    @on(Button.Pressed, '#actions Button')
-    def _action_button(self, event):
-        getattr(self, f"action_{event.button.id.removeprefix('act-')}")()
+    # ============================= 操作 =============================
 
     def action_deploy(self):
         self.app.open_screen('deploy')
 
-    def action_modules(self):
-        self.app.open_screen('modules')
+    def action_detail(self):
+        item = self.chosen_node()
+        if item:
+            self.app.open_node(item.name)
 
     def action_overview(self):
-        self.app.open_module('overview')
+        self.app.action_section('overview')
+
+    def action_modules(self):
+        self.app.action_section('modules')
 
     def action_connections(self):
-        self.app.open_screen('connections')
+        self.app.action_section('connections')
 
     def action_service(self):
-        self.app.open_screen('service')
-
-    def action_logs(self):
-        self.app.open_screen('logs')
+        self.app.action_section('service')
 
     def action_subscription(self):
-        self.app.open_module('subscription')
+        self.app.action_section('subscription')
+
+    def action_firewall(self):
+        self.app.action_section('firewall')
+
+    def action_profiles(self):
+        self.app.action_section('profiles')
+
+    def action_logs(self):
+        self.app.open_logs(warnings=bool(self.app.hub.problems()))
+
+    def action_backups(self):
+        self.app.open_module('backups')
+
+    def action_apply(self):
+        self.app.open_screen('apply')
+
+    def action_refresh(self):
+        self.app.refresh_setup()
+        self.app.poll()
+
+    def action_checkup(self):
+        from ..checkup import CheckupDialog
+
+        def chosen(action):
+            if action:
+                self.call_later(self.run_action, action)
+        self.app.push_screen(CheckupDialog(), chosen)
+
+    def action_restart(self):
+        restart_service(self, self.ctx, on_done=self.action_refresh)
+
+    def action_enable_live(self):
+        """在草稿中开启外部控制器(只监听本机, 随机密钥), 然后打开应用页面确认"""
+        if self.app.hub.state != 'off':
+            self.notify(tr('实时数据已经开启了'))
+            return
+        try:
+            session = self.ctx.session()
+        except ConfigError as error:
+            self.notify(str(error), severity='error')
+            return
+        session.set_section('external-controller', CONTROLLER)
+        if not session.data.get('secret'):
+            session.set_section('secret', random_secret())
+        self.app.open_screen('apply')
+
+    def action_event_log(self, index):
+        """在日志页面查看「最近动静」中一条报错的原文"""
+        items = self.query_one('#events', EventsPanel).items
+        if index < len(items):
+            self.app.open_logs(warnings=True, query=items[index].query)
 
     def action_delete(self):
-        name = self.selected_name()
-        if not name:
-            self.notify(tr('没有可删除的节点'), severity='warning')
-            return
-        delete_node(self, self.ctx, name, on_done=self.action_refresh)
+        item = self.chosen_node()
+        if item:
+            delete_node(self, self.ctx, item.name, on_done=self.action_refresh)
+
+    def chosen_node(self):
+        """选中的节点; 没有节点或选中的是其它入站时提示, 返回 None"""
+        item = self.selected_item
+        if item is None:
+            self.notify(tr('其它入站不是节点, 按 ↑↓ 选一个节点') if self.app.setup.nodes else tr('还没有节点'), severity='warning')
+        return item
 
     def _client(self):
-        item = self.selected_item()
-        if not item:
-            self.notify(tr('还没有节点'), severity='warning')
+        item = self.chosen_node()
+        if item is None:
             return None, None
         if not item.client:
             self.notify(tr('{name} 没有保存的客户端配置').format(name=item.name), severity='warning')
@@ -572,15 +498,19 @@ class DashboardScreen(MScreen):
             self.notify(tr('{label} 没有通用的分享链接, 按 y 复制 YAML').format(label=item.label), severity='warning')
             return
         self.app.copy_to_clipboard("\n".join(client.uris))
-        motion.flash(self.query_one('#preview'), "$ok")
-        self.notify(tr('已复制 {name} 的分享链接').format(name=item.name))
+        self.flash_node()
+        self.notify(tr('到客户端里选「从剪贴板导入」就能用'), title=tr('已复制 {name} 的链接').format(name=item.name))
 
     def action_copy_yaml(self):
         item, client = self._client()
         if client:
             self.app.copy_to_clipboard(yamlio.dump_block(client.proxies))
-            motion.flash(self.query_one('#preview'), "$ok")
-            self.notify(tr('已复制 {name} 的客户端 YAML').format(name=item.name))
+            self.flash_node()
+            self.notify(tr('粘贴到 mihomo 配置文件的 proxies 下面'), title=tr('已复制 {name} 的 YAML').format(name=item.name))
+
+    def flash_node(self):
+        from .. import motion
+        motion.flash(self.query_one('#node'), "$ok")
 
     def action_show_qr(self):
         item, client = self._client()

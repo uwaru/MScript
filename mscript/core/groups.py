@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from mscript.i18n import tr
 
-from .forms import Field, optional_int, parse_list, text
+from dataclasses import replace
+
+from . import options
+from .forms import Field, merge_changes, optional_int, parse_list, text
 from .rules import BUILTIN_TARGETS
 
 GROUP_TYPES = (
@@ -54,10 +57,10 @@ def make_group(name, group_type='select', proxies=(), use=(), include_all=False,
 
 
 def name_error(name, taken, current=None):
-    """代理组名称: 不能与代理、其它代理组或内置出站同名"""
+    """代理组名称: 不能与代理、其它代理组或内置出站同名(GLOBAL 可以自定义)"""
     if not name:
         return tr('名称不能为空')
-    if name in BUILTIN_TARGETS or name == 'GLOBAL':
+    if name in BUILTIN_TARGETS:
         return tr('{name} 是内置出站, 不能作为代理组名称').format(name=name)
     if name != current and name in taken:
         return tr('名称 {name} 已被代理或代理组使用').format(name=name)
@@ -66,7 +69,7 @@ def name_error(name, taken, current=None):
     return None
 
 
-def form_fields(taken, member_choices, provider_choices, current=None):
+def form_fields(taken, member_choices, provider_choices, current=None, dynamic=False):
     """代理组的表单字段
 
     Args:
@@ -74,11 +77,13 @@ def form_fields(taken, member_choices, provider_choices, current=None):
         member_choices: 可加入的成员 [(值, 说明)]: 代理、其它代理组、DIRECT/REJECT 等
         provider_choices: 可引用的代理集合 [(值, 说明)]
         current: 编辑时的原名称
+        dynamic: 编辑的代理组已经设置了 include-all-proxies 或 include-all-providers, 可以没有成员
     """
     tested = lambda v: v.get('type') in TESTED_TYPES
 
     def members_check(value, values, ctx):
-        if not value and not values.get('use') and not values.get('include_all'):
+        everything = any(values.get(key) for key in ('include_all', 'include-all-proxies', 'include-all-providers'))
+        if not value and not values.get('use') and not everything and not (dynamic and 'include-all-proxies' not in values):
             return tr('至少选择一个成员、代理集合, 或勾选包含所有代理')
         if current and current in (value or []):
             return tr('代理组不能包含自己')
@@ -103,12 +108,30 @@ def form_fields(taken, member_choices, provider_choices, current=None):
               section=tr('测速'), visible=lambda v: v.get('type') == 'load-balance'),
         Field('lazy', tr('未使用时不测速(lazy)'), 'bool', default=True, section=tr('测速'), visible=tested),
         Field('hidden', tr('在面板中隐藏'), 'bool', section=tr('其它')),
+        *more_fields(member_choices),
     ]
+
+
+def more_fields(member_choices=()):
+    """少用的设置; 键就是配置中的键"""
+    everyone = options.Choices([name for name, _ in member_choices])
+    single = options.Choices([name for name, label in member_choices if name == label])       # 代理组的说明前面有 [组]
+
+    def declare(spec, section, **kwargs):
+        return options.declare(spec, section, kwargs.pop('choices', everyone), advanced=True, scope='group', **kwargs)
+    kind = lambda *names: lambda v: v.get('type') in names
+    test = [replace(f, key=f"select-{f.key}") for f in declare("url interval:int lazy:on", tr('测速'), visible=kind('select'))]
+    return [*declare("include-all-proxies:bool include-all-providers:bool exclude-type", tr('成员')),
+            *declare("default-selected:out", tr('成员'), visible=kind('select')), *declare("empty-fallback:out", tr('成员'), choices=single), *test,
+            *declare("timeout:int max-failed-times:int expected-status", tr('测速')),
+            *declare("hash-key=in-user", tr('测速'), visible=lambda v: v.get('type') == 'load-balance' and v.get('strategy') != 'round-robin'),
+            *declare("disable-udp:bool icon", tr('其它'))]
 
 
 def values_from(group):
     group = group or {}
     return {
+        **options.read(more_fields(), group),
         'name': group.get('name', ''),
         'type': group.get('type', 'select'),
         'proxies': list(group.get('proxies') or []),
@@ -125,13 +148,17 @@ def values_from(group):
     }
 
 
-MANAGED_KEYS = {'name', 'type', 'proxies', 'use', 'include-all', 'filter', 'exclude-filter', 'url', 'interval',
-                'tolerance', 'strategy', 'lazy', 'hidden'}
-
-
 def group_from(values, base=None):
-    """表单取值 → 代理组(保留 base 中表单不管理的键, 如 icon、expected-status)"""
-    group = make_group(
+    """表单取值 → 代理组; 编辑已有的代理组(base)时只改动表单中修改过的内容"""
+    if base:
+        shown = values_from(base)
+        result = merge_changes(base, _built(shown), _built({**shown, **values}))
+        return options.write(more_fields(), result, values, shown)
+    return options.write(more_fields(), _built(values), values, options.read(more_fields(), {}))
+
+
+def _built(values):
+    return make_group(
         text(values, 'name'), values.get('type') or 'select',
         proxies=parse_list(values.get('proxies')), use=parse_list(values.get('use')),
         include_all=bool(values.get('include_all')), url=text(values, 'url'),
@@ -139,10 +166,6 @@ def group_from(values, base=None):
         lazy=values.get('lazy') if values.get('type') in TESTED_TYPES else None,
         strategy=values.get('strategy'), filter_=text(values, 'filter'),
         exclude_filter=text(values, 'exclude_filter'), hidden=values.get('hidden'))
-    for key, value in (base or {}).items():
-        if key not in MANAGED_KEYS:
-            group[key] = value
-    return group
 
 
 def describe(group):
@@ -151,6 +174,8 @@ def describe(group):
     parts += [tr('[集合] {name}').format(name=name) for name in group.get('use') or []]
     if group.get('include-all') or group.get('include-all-proxies'):
         parts.append(tr('[所有代理]'))
+    elif group.get('include-all-providers'):
+        parts.append(tr('[所有代理集合]'))
     return ", ".join(str(p) for p in parts)
 
 

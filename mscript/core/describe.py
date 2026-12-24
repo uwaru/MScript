@@ -19,6 +19,8 @@ CAMOUFLAGE_FIELDS = (
 
 def listener_ports(listener):
     """端口和监听的传输层协议, 如 '443/TCP+UDP'"""
+    if listener.get('type') == 'tun':
+        return str(listener.get('device') or tr('虚拟网卡'))
     transports = '+'.join(t.upper() for t in listener_transports(listener))
     return f"{listener.get('port')}/{transports}"
 

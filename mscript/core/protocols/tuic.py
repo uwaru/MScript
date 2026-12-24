@@ -23,6 +23,8 @@ class Tuic(Protocol):
     description = tr('TUIC V5 协议 - 基于 QUIC 的高性能代理')
     listener_name = 'tuicv5-in'
     listener_type = 'tuic'
+    form_options = {'uuid': 'uuid', 'password': 'password', 'congestion_controller': 'congestion_controller', 'bbr_profile': 'bbr_profile'}
+    user_option, secret_option = 'uuid', 'password'
     security_modes = ('tls',)
 
     def make_options(self, security, port, uuid=None, password=None, congestion_controller='bbr',

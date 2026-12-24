@@ -122,6 +122,54 @@ def to_plain(obj):
     return obj
 
 
+def update_map(node, new):
+    """把 node 的内容改成 new, 没有变化的键保持原样(包括注释、引号和锚点)
+
+    Args:
+        node: ruamel 的映射, 直接修改
+        new: 普通的 dict
+    Returns:
+        bool: 做不到时(要删除的键来自 <<: 合并)返回 False, 需要整个替换
+    """
+    for key in [key for key in node if key not in new]:
+        try:
+            del node[key]
+        except KeyError:
+            return False
+    previous = None
+    for key, value in new.items():
+        if key not in node:
+            keys = list(node)
+            position = keys.index(previous) + 1 if previous in keys else 0
+            if keys and position == len(keys) and _ends_with_comment(node):
+                position -= 1       # 末尾的注释属于后面的内容, 新键放在它前面
+            if node.merge:
+                node[key] = to_yaml_data(value)
+            else:
+                node.insert(position, key, to_yaml_data(value))
+        elif to_plain(node[key]) != value:
+            child = node[key]
+            if not (isinstance(child, CommentedMap) and isinstance(value, dict) and not has_anchor(child)
+                    and update_map(child, value)):
+                node[key] = to_yaml_data(value)
+        previous = key
+    return to_plain(node) == new
+
+
+def has_anchor(node):
+    """节点带有 &锚点, 其它地方可能用 *别名 引用它"""
+    return bool(getattr(node, 'anchor', None) and node.anchor.value)
+
+
+def _ends_with_comment(node):
+    while isinstance(node, (CommentedMap, CommentedSeq)) and node:
+        last = next(reversed(node)) if isinstance(node, CommentedMap) else len(node) - 1
+        if node.ca.items.get(last):
+            return True
+        node = node[last]
+    return False
+
+
 def write_text_atomic(path, text, mode=None):
     """先写临时文件再替换, 中途出错不会留下半份文件
 

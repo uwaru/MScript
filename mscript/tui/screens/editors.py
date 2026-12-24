@@ -7,7 +7,7 @@ from mscript.i18n import tr
 from rich.text import Text
 from textual import on
 from textual.binding import Binding
-from textual.containers import Horizontal
+from textual.containers import Horizontal, Vertical
 from textual.widgets import Button, Footer, Static, TextArea
 
 from ...core import yamlio
@@ -15,8 +15,12 @@ from ...core.errors import ConfigError
 from ...core.forms import FormContext
 from .. import motion
 from ..base import MScreen
+from ..formhelp import FieldPanel
 from ..visual import ink
 from ..widgets import header, FormView
+
+
+SPLIT = 120             # 达到这个宽度时在右侧显示当前这一项的说明
 
 
 def error_text(errors):
@@ -31,6 +35,7 @@ class FormScreen(MScreen):
     Args:
         on_save: on_save(表单中显示的字段的取值) 返回 None 表示保存成功(关闭屏幕),
                  或返回错误说明(字符串或列表)
+        saved_message: 保存后的提示; 不给出时说明怎么让草稿生效, 空字符串不提示
         description: 表单上方的说明
     """
 
@@ -39,7 +44,6 @@ class FormScreen(MScreen):
         Binding('ctrl+s', 'save', tr('保存')),
     ]
     SAVE_LABEL = tr('保存到草稿')
-    SAVED_MESSAGE = tr('已保存到草稿, 在「配置模块」中按 a 应用修改')
 
     def __init__(self, title, fields, values=None, on_save=None, description='', form_ctx=None, saved_message=None,
                  save_label=None):
@@ -51,7 +55,7 @@ class FormScreen(MScreen):
         self.on_save = on_save
         self.description = description
         self.form_ctx = form_ctx or FormContext()
-        self.saved_message = self.SAVED_MESSAGE if saved_message is None else saved_message
+        self.saved_message = saved_message
         if save_label:
             self.SAVE_LABEL = save_label
 
@@ -60,7 +64,13 @@ class FormScreen(MScreen):
         yield Static(self.title_text, classes='screen-title')
         if self.description:
             yield Static(self.description, classes='hint', markup=False)
-        yield FormView(self.fields, self.form_ctx, values=self.initial, id='form')
+        wide = self.app.size.width >= SPLIT
+        with Horizontal(classes='form-split'):
+            yield FormView(self.fields, self.form_ctx, values=self.initial, aside=wide, id='form')
+            if wide:
+                with Vertical(classes='form-aside'):
+                    yield FieldPanel(None, id='field-panel', classes='box')
+                    yield from self.side_panels()
         yield Static('', id='form-errors', classes='form-error', markup=False)
         with Horizontal(classes='buttons'):
             yield Static('', id='form-progress', classes='hint button-hint')
@@ -71,6 +81,17 @@ class FormScreen(MScreen):
 
     def extra_buttons(self):
         return ()
+
+    def side_panels(self):
+        """说明下方的其它内容"""
+        return ()
+
+    @on(FormView.Focused)
+    def show_help(self):
+        """右侧讲解焦点所在的一项"""
+        form = self.form
+        for panel in self.query('#field-panel'):
+            panel.show(form.by_key.get(form.current), dict(form.values))
 
     def on_mount(self):
         self.query_one('#form-errors').display = False
@@ -139,8 +160,9 @@ class FormScreen(MScreen):
             self.show_errors(errors)
             return
         self.app.pop_screen()
-        if self.saved_message:
-            self.app.notify(self.saved_message)
+        message = self.app.active.saved_hint() if self.saved_message is None else self.saved_message
+        if message:
+            self.app.notify(message)
 
 
 class YamlEditScreen(MScreen):
@@ -206,4 +228,4 @@ class YamlEditScreen(MScreen):
             self.show_errors(errors)
             return
         self.app.pop_screen()
-        self.app.notify(tr('已保存到草稿, 在「配置模块」中按 a 应用修改'))
+        self.app.notify(self.app.active.saved_hint())

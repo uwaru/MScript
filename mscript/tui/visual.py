@@ -1,4 +1,4 @@
-"""界面的视觉元素: 主题偏好、Logo、色块与标签、进度条、数值与时间格式化、协议标签
+"""界面的视觉元素: 主题偏好、Logo、色块与标签、趋势图、数值与时间格式化、YAML 和差异着色、协议标签
 
 返回 Content 的函数使用 $变量 引用语义色(切换主题时自动变化); 名称以 _text 结尾的函数返回 Rich Text,
 给 DataTable、Tree 等只能使用 Rich 样式的组件使用。
@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from mscript.i18n import tr
 
+import re
 from datetime import datetime, timezone
 
 from rich.text import Text
@@ -15,7 +16,8 @@ from textual.content import Content
 
 from ..core import yamlio
 from ..core.errors import ConfigError
-from .theme import DEFAULT_THEME, MSCRIPT_THEME, THEMES, code_for, color_for, ink_for, protocol_key, tone  # noqa: F401
+from .palette import mix as blend  # noqa: F401
+from .theme import DEFAULT_THEME, TAGS, code_for, color_for, fill, ink_on, tone  # noqa: F401
 
 # ============================= 主题偏好 =============================
 
@@ -60,23 +62,6 @@ LOGO = (
 )
 
 
-def hex_to_rgb(color):
-    color = color.lstrip('#')
-    return tuple(int(color[i:i + 2], 16) for i in (0, 2, 4))
-
-
-def blend(start, end, fraction):
-    a, b = hex_to_rgb(start), hex_to_rgb(end)
-    return "#" + "".join(f"{round(x + (y - x) * fraction):02x}" for x, y in zip(a, b))
-
-
-def gradient(line, start, end, bold=True):
-    """按列从 start 渐变到 end 的文字(Content)"""
-    width = max(len(line) - 1, 1)
-    prefix = "bold " if bold else ""
-    return ink(*[(char, f"{prefix}{blend(start, end, index / width)}") for index, char in enumerate(line)])
-
-
 def logo(start=None, end=None, highlight=None):
     """两行的 MSCRIPT 字样, 从信号黄渐变到标题色; highlight 为高亮扫过的列(启动动画使用)"""
     start = start or tone('signal')
@@ -97,21 +82,23 @@ def logo(start=None, end=None, highlight=None):
 # ============================= 色块与标签 =============================
 
 def chip(label, color=None, bold=True):
-    """色块标签: 分类色填充, 白字(Content)"""
-    color = color or color_for(label)
-    return ink((f" {label} ", f"{'bold ' if bold else ''}$chip-text on {color}"))
+    """标签(Content): color 是分类色, 不给出时为中性底色"""
+    if color:
+        color = fill(color)
+    style = f"{ink_on(color)} on {color}" if color else "$chip-text on $rule"
+    return ink((f" {label} ", f"{'bold ' if bold else ''}{style}"))
 
 
 def chip_text(label, color=None):
-    """色块标签(Rich Text)"""
-    color = color or color_for(label)
+    """标签(Rich Text)"""
     text = Text()
-    text.append(f" {label} ", style=f"bold {tone('chip-text')} on {color}")
+    ground = fill(color) if color else tone('rule')
+    text.append(f" {label} ", style=f"bold {ink_on(ground) if color else tone('chip-text')} on {ground}")
     return text
 
 
 def code_chip(name):
-    """名称的代号色块, 如协议 VL、出站 AI(Content)"""
+    """名称的代号标签, 如协议 VL、出站 AI(Content)"""
     return chip(code_for(name), color_for(name))
 
 
@@ -124,10 +111,6 @@ def signal(label):
     return ink((f" {label} ", "bold $on-signal on $signal"))
 
 
-def badge(label, color=None):
-    return chip(label, color)
-
-
 def badges(*labels):
     parts = []
     for index, label in enumerate(labels):
@@ -137,62 +120,20 @@ def badges(*labels):
     return ink(*parts)
 
 
-def key_cap(key):
-    """按键标签"""
-    return ink((f" {key} ", "bold $on-signal on $signal"))
-
-
-def dot(state):
-    """状态圆点: 'ok' 运行 / 'bad' 停止 / 'warn' 注意 / 'off' 未部署"""
-    symbol = {'ok': "●", 'bad': "●", 'warn': "▲", 'off': "○"}.get(state, "○")
-    color = {'ok': "$ok", 'bad': "$bad", 'warn': "$warn"}.get(state, "$faint")
-    return ink((symbol, f"bold {color}"))
-
-
-# ============================= 进度条 =============================
-
-EIGHTHS = " ▏▎▍▌▋▊▉█"
-
-
-def level_tone(fraction):
-    """占用率对应的语义色: 正常 ok / 偏高 warn / 很高 bad"""
-    if fraction >= 0.9:
-        return 'bad'
-    if fraction >= 0.7:
-        return 'warn'
-    return 'ok'
-
-
-def level_color(fraction):
-    return tone(level_tone(fraction))
-
-
-def meter(fraction, width=16, color=None):
-    """横向进度条, 精度为 1/8 格; 空槽用 $track 底色(Content)"""
-    fraction = min(max(fraction, 0.0), 1.0)
-    color = color or f"${level_tone(fraction)}"
-    total = round(fraction * width * 8)
-    full, partial = divmod(total, 8)
-    parts = [("█" * full, color)] if full else []
-    if partial and full < width:
-        parts.append((EIGHTHS[partial], f"{color} on $track"))
-        full += 1
-    if width - full:
-        parts.append((" " * (width - full), "on $track"))
-    return ink(*parts)
-
-
-def segments(fraction, width=10, color=None):
-    """分段条: ▮▮▮▯▯ 形式, 用于负载、内存等"""
-    fraction = min(max(fraction, 0.0), 1.0)
-    color = color or f"${level_tone(fraction)}"
-    filled = round(fraction * width)
-    if fraction > 0 and filled == 0:
-        filled = 1
-    return ink(("▮" * filled, color), ("▮" * (width - filled), "$track"))
-
+# ============================= 动画和趋势 =============================
 
 SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+SPARK = "▁▂▃▄▅▆▇█"
+
+
+def sparkline(values, width, color="$muted"):
+    """一行的趋势图(Content), 右端是最新的值"""
+    values = [max(float(value or 0), 0.0) for value in list(values)[-width:]]
+    values = [0.0] * (width - len(values)) + values
+    peak = max(values, default=0)
+    if peak <= 0:
+        return ink(("▁" * width, "$track"))
+    return ink(("".join(SPARK[round(value / peak * (len(SPARK) - 1))] for value in values), color))
 
 
 # ============================= 数值与时间 =============================
@@ -210,10 +151,11 @@ def label_width(labels, minimum=0):
 
 
 def human_bytes(value):
+    """带单位的大小, 最多三位有效数字左右, 如 1.5 KiB、468 KiB、0.9 MiB"""
     value = float(value or 0)
     for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
-        if value < 1024 or unit == "TiB":
-            return f"{value:.0f} {unit}" if unit == "B" else f"{value:.1f} {unit}"
+        if value < 999.5 or unit == "TiB":
+            return f"{value:.0f} {unit}" if unit == "B" or value >= 99.95 else f"{value:.1f} {unit}"
         value /= 1024
     return f"{value:.1f} TiB"
 
@@ -244,6 +186,15 @@ def human_duration(seconds):
     if minutes:
         return tr('{minutes} 分 {seconds} 秒').format(minutes=minutes, seconds=seconds)
     return tr('{seconds} 秒').format(seconds=seconds)
+
+
+def clock_text(seconds):
+    """紧凑的时长, 如 2:40、1:02:03; 一天以上按天和小时"""
+    seconds = int(seconds or 0)
+    if seconds >= 86400:
+        return human_duration(seconds)
+    hours, rest = divmod(seconds, 3600)
+    return f"{hours}:{rest // 60:02d}:{rest % 60:02d}" if hours else f"{rest // 60}:{rest % 60:02d}"
 
 
 def parse_time(value):
@@ -284,6 +235,50 @@ def relative_time(value, now=None):
     return moment.strftime("%Y-%m-%d")
 
 
+# ============================= YAML 和差异 =============================
+
+_YAML_KEY = re.compile(r'^(\s*(?:- )*)([^\s:#][^:]*?)(:)(?=\s|$)')
+_YAML_NUMBER = re.compile(r'^-?\d+(?:\.\d+)?$')
+
+
+def _yaml_value(value):
+    """YAML 内容的颜色: 开关、数字、文字"""
+    word = value.strip().strip('"\'')
+    if word in ('true', 'false', 'null', '~'):
+        return tone('ok' if word == 'true' else 'bad' if word == 'false' else 'faint')
+    return tone('up') if _YAML_NUMBER.match(word) else tone('heading')
+
+
+def yaml_text(text):
+    """YAML 着色: 键、文字、数字、开关和注释用不同颜色(Rich Text)"""
+    result = Text()
+    for index, line in enumerate(text.rstrip("\n").split("\n")):
+        if index:
+            result.append("\n")
+        match = _YAML_KEY.match(line)
+        if line.lstrip().startswith('#'):
+            result.append(line, style=tone('faint'))
+        elif match:
+            result.append(match.group(1), style=tone('faint'))
+            result.append(match.group(2), style=tone('info'))
+            result.append(match.group(3), style=tone('faint'))
+            result.append(line[match.end():], style=_yaml_value(line[match.end():]))
+        else:
+            head = len(line) - len(line.lstrip(' -'))
+            result.append(line[:head], style=tone('faint'))
+            result.append(line[head:], style=_yaml_value(line[head:]))
+    return result
+
+
+def diff_text(diff):
+    """差异着色: 新增、删除的行用状态色, 其余为暗色(Rich Text)"""
+    result = Text()
+    for index, line in enumerate(diff.rstrip("\n").split("\n")):
+        color = 'faint' if line.startswith(('+++', '---', '@@')) else 'ok' if line.startswith('+') else 'bad' if line.startswith('-') else 'muted'
+        result.append(("\n" if index else "") + line, style=tone(color))
+    return result
+
+
 # ============================= 协议标签 =============================
 
 TRANSPORT_LABELS = {('tcp',): "TCP", ('udp',): "UDP", ('tcp', 'udp'): "TCP+UDP"}
@@ -296,8 +291,6 @@ PROTOCOL_HIGHLIGHTS = {
     'shadowquic': "QUIC",
     'trusttunnel': "HTTP/3",
 }
-TAG_COLORS = {'transport': "#40516A", 'reality': "#007555", 'camouflage': "#0E7490", 'cert': "#9A6A00",
-              'cdn': "#C2410C", 'feature': "#7B3FB5", 'added': "#007555", 'removed': "#CF302B"}
 
 
 def protocol_highlight(protocol):
@@ -305,31 +298,27 @@ def protocol_highlight(protocol):
     highlight = PROTOCOL_HIGHLIGHTS.get(protocol.key)
     if not highlight:
         return None
-    return signal(highlight) if highlight == tr('推荐') else chip(highlight, TAG_COLORS['feature'])
+    return signal(highlight) if highlight == tr('推荐') else chip(highlight, TAGS['feature'])
 
 
 def protocol_tag_list(protocol):
-    """协议卡片上的标签: [(文字, 颜色)]: 传输层、是否需要证书、可选 CDN 传输等"""
+    """协议的标签: [(文字, 颜色)]: 传输层、是否需要证书、可选 CDN 传输等"""
     from ..core.ports import LISTENER_TRANSPORTS
     tags = []
     transports = LISTENER_TRANSPORTS.get(protocol.listener_type, ('tcp', 'udp'))
-    tags.append((TRANSPORT_LABELS.get(tuple(transports), "TCP+UDP"), TAG_COLORS['transport']))
+    tags.append((TRANSPORT_LABELS.get(tuple(transports), "TCP+UDP"), TAGS['transport']))
     modes = tuple(protocol.security_modes)
     if 'reality' in modes:
-        tags.append((tr('Reality免域名'), TAG_COLORS['reality']))
+        tags.append((tr('Reality免域名'), TAGS['reality']))
     if 'camouflage' in modes:
-        tags.append((tr('伪装'), TAG_COLORS['camouflage']))
+        tags.append((tr('伪装'), TAGS['camouflage']))
     if modes == ('tls',):
-        tags.append((tr('需证书·可自签'), TAG_COLORS['cert']))
+        tags.append((tr('需证书·可自签'), TAGS['cert']))
     extra = {kind for kinds in (protocol.transports or {}).values() for kind in kinds}
     if extra & {'ws', 'grpc', 'xhttp'}:
-        tags.append(("CDN", TAG_COLORS['cdn']))
+        tags.append(("CDN", TAGS['cdn']))
     return tags
 
 
 def protocol_tags(protocol):
     return badges(*[chip(label, color) for label, color in protocol_tag_list(protocol)])
-
-
-def protocol_color(name):
-    return color_for(name)

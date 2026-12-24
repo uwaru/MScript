@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 # (代码, 本地名称, 英文名称), 按显示顺序
@@ -25,6 +26,13 @@ DEFAULT = 'en'
 SOURCE = 'zh_Hans'
 LOCALE_DIR = Path(__file__).resolve().parent / "locales"
 RESTART_CODE = 75
+
+# 英语中跟在 1 后面时用单数的名词: 复数 → 单数
+SINGULAR = {word: word[:-1] for word in (
+    'backups', 'bytes', 'changes', 'connections', 'conns', 'cores', 'days', 'devices', 'errors', 'fields', 'groups', 'hours', 'items', 'keys', 'lines', 'links',
+    'minutes', 'nodes', 'ports', 'problems', 'providers', 'rules', 'seconds', 'subscriptions', 'targets')}
+SINGULAR |= {'addresses': 'address', 'copies': 'copy', 'entries': 'entry', 'proxies': 'proxy'}
+_ONE = re.compile(rf"(?<![\w.,:+-])1 ((?:[a-z]+ ){{0,2}}?)({'|'.join(SINGULAR)})\b")
 
 _language = DEFAULT
 _catalog = {}
@@ -54,11 +62,19 @@ def language():
     return _language
 
 
+class _English(str):
+    """带占位符的英语文字: 填入的数量是 1 时, 后面的名词用单数"""
+
+    def format(self, *args, **kwargs):
+        return _ONE.sub(lambda found: f"1 {found.group(1)}{SINGULAR[found.group(2)]}", super().format(*args, **kwargs))
+
+
 def tr(text):
     """text(简体中文原文)在当前语言下的文字"""
     if _language == SOURCE:
         return text
-    return _catalog.get(text) or _fallback.get(text) or text
+    found = _catalog.get(text) or _fallback.get(text) or text
+    return _English(found) if _language == 'en' and '{' in found else found
 
 
 def label(code):

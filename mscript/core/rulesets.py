@@ -12,8 +12,8 @@ from mscript.i18n import tr
 import re
 from dataclasses import dataclass
 
-from . import validators
-from .forms import Field, optional_int, parse_list, text
+from . import options, validators
+from .forms import Field, merge_changes, optional_int, parse_list, text
 
 GEOSITE_URL = "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/{}.mrs"
 GEOIP_URL = "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/{}.mrs"
@@ -167,11 +167,19 @@ def provider_entry(provider_type, behavior, fmt, name, url=None, path=None, inte
 def name_error(name, existing=(), current=None):
     if not name:
         return tr('名称不能为空')
+    if name == current:
+        return None
     if not NAME_PATTERN.match(name):
         return tr('名称只能包含字母、数字、中文和 . _ - !')
-    if name != current and name in existing:
+    if name in existing:
         return tr('名称 {name} 已存在').format(name=name)
     return None
+
+
+def more_fields():
+    """少用的下载设置; 键就是配置中的键"""
+    return options.declare("header:bars size-limit:int path-in-bundle", tr('下载'), visible=lambda v: v.get('type', 'http') == 'http', advanced=True,
+                           scope='provider')
 
 
 def form_fields(existing_names, proxy_choices, current=None):
@@ -202,7 +210,8 @@ def form_fields(existing_names, proxy_choices, current=None):
         Field('proxy', tr('下载使用的出站'), 'select', default='', choices=proxy_choices, section=tr('规则集合'),
               visible=http),
         Field('payload', tr('规则内容'), 'list', section=tr('规则集合'), visible=lambda v: v.get('type') == 'inline',
-              required=True, sep=';', help=tr('分号分隔; classical 类型写完整规则(如 DOMAIN-SUFFIX,a.com)')),
+              required=True, sep='\n', help=tr('每行一条; classical 类型写完整规则(如 DOMAIN-SUFFIX,a.com)')),
+        *more_fields(),
     ]
 
 
@@ -219,23 +228,27 @@ def values_from(name, entry):
         'interval': entry.get('interval'),
         'proxy': entry.get('proxy', ''),
         'payload': list(entry.get('payload') or []),
+        **options.read(more_fields(), entry),
     }
 
 
 def entry_from(values, base=None):
-    """表单取值 → 条目(保留 base 中表单不管理的键)"""
+    """表单取值 → 条目; 编辑已有的条目(base)时只改动表单中修改过的内容"""
+    if base:
+        shown = values_from(values.get('name'), base)
+        result = merge_changes(base, _built(shown), _built({**shown, **values}))
+        return options.write(more_fields(), result, values, shown)
+    return options.write(more_fields(), _built(values), values, options.read(more_fields(), {}))
+
+
+def _built(values):
     name = text(values, 'name')
     provider_type = values.get('type') or 'http'
     fmt = values.get('format') or 'yaml'
-    entry = provider_entry(provider_type, values.get('behavior') or 'domain', fmt, name,
-                           url=text(values, 'url'), path=text(values, 'path') or None,
-                           interval=optional_int(values, 'interval'), proxy=values.get('proxy') or None,
-                           payload=parse_list(values.get('payload'), ';'))
-    managed = {'type', 'behavior', 'format', 'url', 'path', 'interval', 'proxy', 'payload'}
-    for key, value in (base or {}).items():
-        if key not in managed:
-            entry[key] = value
-    return entry
+    return provider_entry(provider_type, values.get('behavior') or 'domain', fmt, name,
+                          url=text(values, 'url'), path=text(values, 'path') or None,
+                          interval=optional_int(values, 'interval'), proxy=values.get('proxy') or None,
+                          payload=parse_list(values.get('payload'), '\n'))
 
 
 def describe(entry):

@@ -1,4 +1,4 @@
-/* 基础: 方角、色块与分隔线; 选中和焦点用信号黄 */
+/* 基础: 内容放在比页面稍亮的卡片上, 用半格边距分开; 选中和焦点用信号黄 */
 
 Screen {
     background: $background;
@@ -8,13 +8,16 @@ ModalScreen {
     background: $background 75%;
 }
 
+.box {
+    border: inner $surface;
+    background: $surface;
+}
+
 .screen-title {
     height: auto;
-    padding: 0 1;
-    margin-top: 1;
+    padding: 0 2;
     text-style: bold;
     color: $heading;
-    border-left: outer $signal;
 }
 
 .panel {
@@ -28,11 +31,11 @@ ModalScreen {
 
 .hint {
     height: auto;
-    padding: 0 1;
+    padding: 0 2;
     color: $muted;
 }
 
-#items, #rules, #keys, #backups {
+#items, #rules, #keys {
     height: 1fr;
 }
 
@@ -85,7 +88,7 @@ Button {
     &.-error {
         border: block $bad;
         background: $bad;
-        color: $chip-text;
+        color: $on-bad;
         &:hover {
             border: block $error-darken-1;
             background: $error-darken-1;
@@ -93,7 +96,7 @@ Button {
         &:focus {
             border: tall $signal;
             background: $bad;
-            color: $chip-text;
+            color: $on-bad;
             text-style: bold underline;
         }
     }
@@ -161,12 +164,13 @@ Input.-textual-compact {
 
 Input.-textual-compact:focus {
     border: none;
-    background: $panel;
-    background-tint: $signal 12%;
+    background: $background;
+    background-tint: transparent;
 }
 
 Select.-textual-compact > SelectCurrent {
     background: $panel;
+    padding: 0 1;
 }
 
 Select.-textual-compact:focus > SelectCurrent {
@@ -196,7 +200,8 @@ TextArea {
 }
 
 Footer {
-    background: $surface;
+    background: $background;
+    padding: 0 1;
 }
 
 Footer FooterKey .footer-key--key {
@@ -251,6 +256,11 @@ Tab.-active {
     color: $heading;
 }
 
+Tabs:focus Tab.-active {
+    color: $on-signal;
+    background: $signal;
+}
+
 Tab:hover {
     color: $heading;
 }
@@ -267,21 +277,30 @@ FormView {
     padding: 0 1;
 }
 
-.form-section {
-    height: auto;
-    margin-top: 1;
-    padding-bottom: 0;
-    border-bottom: solid $rule;
-}
-
 .form-row {
     height: auto;
     margin-top: 1;
     border-left: blank;
 }
 
-.form-row.-invalid {
+.form-row:focus-within {
+    background: $panel;
+    border-left: outer $signal;
+}
+
+.form-row:focus-within Input.-textual-compact {
+    background: $background;
+}
+
+.form-row.-invalid, .form-row.-invalid:focus-within {
     border-left: outer $bad;
+}
+
+.form-note {
+    width: auto;
+    max-width: 40%;
+    height: 1;
+    padding: 0 1;
 }
 
 .form-line {
@@ -334,6 +353,26 @@ FormView {
 
 #log:focus, #output-box:focus, #diff-box:focus {
     border: solid $focus;
+    background-tint: transparent;
+}
+
+/* 命令面板; 侧栏已经有它的按键, 底栏不再重复 */
+
+FooterKey.-command-palette {
+    display: none;
+}
+
+CommandPalette {
+    align-horizontal: center;
+}
+
+CommandPalette > Vertical {
+    width: 110;
+    max-width: 96%;
+}
+
+CommandPalette SearchIcon {
+    display: none;
 }
 
 #editor {
@@ -347,21 +386,30 @@ ConfirmDialog, InputDialog, DeployConfirmDialog, UninstallDialog, ChoiceDialog, 
 }
 
 .dialog {
-    width: 72;
+    width: 76;
     max-width: 95%;
     height: auto;
-    max-height: 90%;
-    border: thick $heading;
+    max-height: 92%;
+    border: outer $rule;
     background: $surface;
     padding: 0 2 1 2;
 }
 
 .dialog.-danger {
-    border: thick $bad;
+    border: outer $bad;
 }
 
 .dialog-wide {
-    width: 100;
+    width: 104;
+}
+
+GoalsDialog > .dialog {
+    width: 90%;
+    max-width: 144;
+}
+
+CheckupDialog > .dialog {
+    width: 116;
 }
 
 .dialog-title {
@@ -388,6 +436,12 @@ ConfirmDialog, InputDialog, DeployConfirmDialog, UninstallDialog, ChoiceDialog, 
     width: 14;
 }
 
+#color-strip {
+    width: 1fr;
+    height: auto;
+    padding: 0 1;
+}
+
 .warning {
     height: auto;
     color: $warn;
@@ -401,6 +455,11 @@ ConfirmDialog, InputDialog, DeployConfirmDialog, UninstallDialog, ChoiceDialog, 
 
 #tabs TabPane {
     padding: 0 1;
+}
+
+#params {
+    height: auto;
+    margin: 1 0;
 }
 
 .uri {
@@ -424,7 +483,7 @@ ConfirmDialog, InputDialog, DeployConfirmDialog, UninstallDialog, ChoiceDialog, 
     height: 10;
 }
 
-#form-errors, #yaml-errors {
+#form-errors, #yaml-errors, #error {
     padding-left: 1;
 }
 
@@ -501,7 +560,6 @@ ConfirmDialog, InputDialog, DeployConfirmDialog, UninstallDialog, ChoiceDialog, 
 .stepper {
     height: auto;
     padding: 0 2;
-    margin: 1 0 0 0;
 }
 
 .protocol-title {
@@ -521,131 +579,171 @@ ConfirmDialog, InputDialog, DeployConfirmDialog, UninstallDialog, ChoiceDialog, 
     margin: 1 1 0 1;
 }
 
-#protocol-scroll {
+/* 选协议 */
+
+#picker {
     height: 1fr;
     padding: 0 1;
+}
+
+#conditions {
+    height: 3;
+    margin-top: 1;
+}
+
+#picker-main {
+    height: 1fr;
+}
+
+#protocols {
+    width: 3fr;
+    height: 100%;
+}
+
+#protocol-detail {
+    width: 2fr;
+    height: 100%;
+}
+
+/* 填设置 */
+
+.form-split {
+    height: 1fr;
+}
+
+.form-split > FormView {
+    width: 3fr;
+}
+
+.form-aside {
+    width: 2fr;
+    height: 100%;
+    padding-right: 1;
+}
+
+.form-aside > #plan {
+    height: 1fr;
+}
+
+#form-main {
+    height: 1fr;
+    padding: 0 1;
+    margin-top: 1;
+}
+
+#form-box {
+    width: 3fr;
+    height: 100%;
+}
+
+#form-title {
+    height: 1;
+    padding: 0 1;
+}
+
+#form-side {
+    width: 2fr;
+    height: 100%;
+}
+
+#field-panel {
+    height: 1fr;
+}
+
+#outcome {
+    height: 17;
+}
+
+#form-box FormView {
+    padding: 0;
+    scrollbar-size-vertical: 1;
+}
+
+#form-box .form-label {
+    width: 20;
+}
+
+#form-box .form-error {
+    padding-left: 21;
 }
 
 /* 部署进度 */
 
 #progress-main {
     height: 1fr;
-}
-
-#state.-success {
-    border: solid $ok;
-}
-
-#state.-failed {
-    border: solid $bad;
-}
-
-#steps-box {
-    width: 44;
-    height: 100%;
-    border: solid $rule;
-    border-title-color: $heading;
-    border-title-style: bold;
-    background: $surface;
-    padding: 1 1;
-}
-
-#steps {
-    height: auto;
-}
-
-#download {
+    padding: 0 1;
     margin-top: 1;
 }
 
-#progress-main #log {
-    width: 1fr;
-}
-
-ProgressBar Bar > .bar--bar {
-    color: $signal;
-    background: $track;
-}
-
-ProgressBar Bar > .bar--complete {
-    color: $ok;
-}
-
-/* 首页 */
-
-#banner {
-    height: 3;
-    padding: 0 2;
-    margin-top: 1;
-}
-
-#logo {
-    width: auto;
-    height: 2;
-}
-
-#tagline {
-    width: 1fr;
-    height: 2;
-    padding-left: 3;
-}
-
-#cards {
-    height: 8;
-    padding: 0 1;
-}
-
-.stat-card {
+#timeline {
     width: 1fr;
     height: 100%;
-    border: solid $rule;
-    border-title-color: $heading;
-    border-title-style: bold;
-    background: $surface;
+}
+
+#progress-main > #qr, #progress-main > #failure, #progress-main > #log {
+    width: 74;
+    height: 100%;
+}
+
+/* 首页: 左侧是健康状况、流量、流向和最近动静, 右侧是选中的节点、正在访问和服务器 */
+
+MScreen > Footer, MScreen > AppHeader {
+    margin-left: 24;
+}
+
+#home-top {
+    height: 5;
     padding: 0 1;
-    margin-right: 1;
 }
 
-#card-nodes {
-    margin-right: 0;
-}
-
-#node-count {
-    width: auto;
-    color: $signal;
-    margin-right: 2;
-}
-
-#nodes-info {
-    width: 1fr;
-}
-
-#traffic-spark {
-    height: 4;
-}
-
-#main {
+#home {
     height: 1fr;
     padding: 0 1;
 }
 
-#nodes-pane {
+#home-main {
     width: 1fr;
     height: 100%;
 }
 
-#nodes {
-    height: 1fr;
-    border: solid $rule;
+#home-side {
+    width: 50;
+    height: 100%;
+    margin-left: 0;
 }
 
-#nodes:focus {
-    border: solid $focus;
+#traffic {
+    height: 27%;
+    min-height: 12;
+    max-height: 17;
+}
+
+#flow {
+    height: 1fr;
+    min-height: 12;
+}
+
+#events {
+    height: 22%;
+    min-height: 8;
+    max-height: 16;
+}
+
+#node {
+    height: 13;
+}
+
+#sites {
+    height: 1fr;
+}
+
+#server {
+    height: 11;
 }
 
 #welcome {
     height: 1fr;
-    padding: 1 1;
+    padding: 1 2;
     display: none;
 }
 
@@ -654,84 +752,36 @@ ProgressBar Bar > .bar--complete {
     margin-bottom: 1;
 }
 
-#preview {
-    width: 48;
-    height: 100%;
-    margin-left: 1;
-    border: solid $rule;
-    border-title-color: $heading;
-    border-title-style: bold;
-    background: $surface;
-    padding: 0 1;
-}
-
-#actions {
-    height: auto;
-    padding: 0 1;
-}
-
-#actions Button {
-    margin-right: 1;
-    min-width: 14;
-}
-
 DashboardScreen.-empty #welcome {
     display: block;
 }
 
-DashboardScreen.-empty #nodes, DashboardScreen.-empty #preview {
+DashboardScreen.-empty #flow, DashboardScreen.-empty #events, DashboardScreen.-empty #traffic,
+DashboardScreen.-empty #node, DashboardScreen.-empty #sites {
     display: none;
 }
 
-DashboardScreen.-short #banner {
+DashboardScreen.-compact #home-side {
+    width: 45;
+}
+
+DashboardScreen.-narrow #home-side {
     display: none;
 }
 
-DashboardScreen.-narrow #preview {
-    display: none;
-}
+/* 分流 */
 
-DashboardScreen.-narrow #card-system {
-    display: none;
-}
-
-DashboardScreen.-narrow #logo {
-    display: none;
-}
-
-DashboardScreen.-narrow #tagline {
-    padding-left: 0;
-}
-
-/* 分流总览 */
-
-#overview-main {
+#route-main {
     height: 1fr;
     padding: 0 1;
 }
 
-#route-tree {
-    width: 1fr;
-    height: 100%;
-    border: solid $rule;
-    border-title-color: $heading;
-    border-title-style: bold;
-    background: $surface;
+#route {
+    height: 1fr;
 }
 
-#route-tree:focus {
-    border: solid $focus;
-}
-
-#distribution-box {
-    width: 50;
-    height: 100%;
-    margin-left: 1;
-    border: solid $rule;
-    border-title-color: $heading;
-    border-title-style: bold;
-    background: $surface;
-    padding: 0 1;
+#rule {
+    height: 7;
 }
 
 /* 日志 */
@@ -759,14 +809,39 @@ DashboardScreen.-narrow #tagline {
     width: 1fr;
 }
 
-#log-side {
-    width: 40;
+#log-aside {
+    width: 50;
     height: 100%;
-    margin-left: 1;
 }
 
-LogScreen.-narrow #log-side {
+#log-events {
+    height: 1fr;
+}
+
+#log-side {
+    height: 14;
+    border-title-color: $heading;
+}
+
+LogScreen.-narrow #log-aside {
     display: none;
+}
+
+/* 服务 */
+
+#service-main {
+    height: 1fr;
+    padding: 0 1;
+}
+
+#service, #history {
+    width: 1fr;
+    height: 100%;
+}
+
+#service-main > #output-box {
+    width: 1fr;
+    height: 100%;
 }
 
 /* 二维码 */
@@ -792,11 +867,11 @@ QRDialog, HelpDialog {
 /* 开关与多选: 开启为实心绿色块 ✓, 关闭为空槽 ✗ */
 
 Toggle {
-    min-width: 12;
+    min-width: 13;
 }
 
 .form-line Toggle {
-    width: 12;
+    width: 13;
 }
 
 Toggle > .toggle--button {
@@ -833,61 +908,96 @@ MultiSelect > .selection-list--button-selected-highlighted {
     text-style: bold;
 }
 
-/* 订阅链接 */
+/* 左右对照: 列表和说明、修改清单和差异 */
 
-#sub-result {
+.compare {
     height: 1fr;
     padding: 0 1;
 }
 
-#sub-qr-box {
-    width: auto;
-    min-width: 40;
-    max-width: 75;
-    height: 100%;
-    border: solid $rule;
-    border-title-color: $heading;
-    border-title-style: bold;
-    background: $surface;
-    padding: 0 1;
-}
-
-#sub-info-box {
+.compare > #changes {
     width: 1fr;
     height: 100%;
-    margin-left: 1;
-    border: solid $rule;
-    border-title-color: $heading;
-    border-title-style: bold;
-    background: $surface;
-    padding: 0 1;
 }
 
-#subs {
+.compare > #diff-box {
+    width: 1fr;
+    height: 100%;
+}
+
+#diff-summary {
+    height: auto;
+    margin-bottom: 1;
+}
+
+.compare > #backups {
+    width: 1fr;
+    height: 100%;
+}
+
+/* 订阅链接 */
+
+.compare > #subs {
+    width: 1fr;
+    height: 100%;
+}
+
+#sub-side {
+    width: 56;
+    height: 100%;
+}
+
+#sub-side > #sub-qr {
     height: 1fr;
-    margin: 0 1;
+}
+
+#sub-side > #sub-link {
+    height: 11;
 }
 
 #sub-server {
-    margin: 1 1 0 1;
+    margin: 0 1;
+}
+
+#sub-progress {
+    width: 1fr;
+    height: 100%;
+}
+
+#sub-progress > #timeline {
+    width: 100%;
+    height: 1fr;
+}
+
+#sub-info-box {
+    height: 16;
+    border: solid $rule;
+    border-title-color: $heading;
+    border-title-style: bold;
+    background: $surface;
+    padding: 0 1;
 }
 
 /* 实时连接 */
 
 #conn-top {
-    height: 8;
+    height: 12;
     padding: 0 1;
 }
 
-#conn-summary {
-    width: 1fr;
+#conn-chart {
+    width: 3fr;
     height: 100%;
 }
 
-#conn-chart {
-    width: 1fr;
+#conn-devices {
+    width: 2fr;
     height: 100%;
-    margin-left: 1;
+}
+
+#conn-detail {
+    height: 6;
+    margin: 0 1;
 }
 
 #conn-bar {
@@ -908,4 +1018,77 @@ MultiSelect > .selection-list--button-selected-highlighted {
 #conns {
     height: 1fr;
     margin: 0 1;
+}
+
+/* 客户端: 左侧是所有配置, 右侧是选中的配置怎么到设备上 */
+
+#profiles-main {
+    height: 1fr;
+    padding: 0 1;
+}
+
+#profiles {
+    width: 1fr;
+    height: 100%;
+}
+
+#delivery {
+    width: 64;
+    height: 100%;
+}
+
+#profiles-empty {
+    height: 1fr;
+    padding: 1 2;
+}
+
+#profiles-intro {
+    height: auto;
+    margin-bottom: 1;
+}
+
+#profiles-steps {
+    height: auto;
+    margin-top: 2;
+}
+
+#preview-box {
+    width: 1fr;
+    height: 100%;
+}
+
+#install {
+    width: 58;
+    height: 100%;
+}
+
+/* 防火墙: 左侧是端口和墙, 右侧是选中端口的说明 */
+
+#firewall-main {
+    height: 1fr;
+    padding: 0 1;
+}
+
+#wall {
+    width: 1fr;
+    height: 100%;
+}
+
+#port {
+    width: 52;
+    height: 100%;
+}
+
+/* 多行输入框 */
+
+.form-line TextArea {
+    width: 1fr;
+    background: $panel;
+    border: none;
+    padding: 0 1;
+}
+
+.form-line TextArea:focus {
+    background: $background;
+    border: none;
 }

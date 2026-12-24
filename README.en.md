@@ -4,9 +4,9 @@
 
 <div align="center">
 
-**A terminal panel for one-click deployment of multiple proxy protocols and visual management of routing and configuration**
+**A terminal panel for one-click deployment of proxy protocols and for managing routing, client profiles, subscriptions and the firewall**
 
-![Home](screenshots/en/dashboard.png)
+![Overview](screenshots/en/dashboard.png)
 
 </div>
 
@@ -14,49 +14,55 @@
 
 ## 📖 Introduction
 
-MScript (M-TUI) is a server-side multi-protocol deployment and management panel based on [Mihomo](https://github.com/MetaCubeX/mihomo). It runs in an SSH terminal yet offers an experience close to a graphical interface: real-time status cards, traffic trend charts, protocol cards, routing tree diagrams and a command palette, all operable with arrow keys and the mouse.
+MScript (M-TUI) is a server-side multi-protocol deployment and management panel based on [Mihomo](https://github.com/MetaCubeX/mihomo). It runs in an SSH terminal: number keys switch pages, and both the arrow keys and the mouse work everywhere. Where the traffic goes, whether something is wrong and which key to press are written right on the screen.
 
-- **Deployment**: One-click deployment and management of 13 proxy protocols. All protocols run as Mihomo listeners, and several can be deployed at the same time. After deployment, the client configuration, share links and QR codes that can be imported directly are provided.
-- **Routing and configuration**: Visually edit modules such as outbound proxies, proxy groups, rule sets (Geo / SukkaW presets), rules, DNS, TUN and sniffing. The routing wizard generates rules once you pick a rule set and an outbound. Changes are previewed as a diff and validated with `mihomo -t` before being applied, and can be reverted at any time.
-- **Clients and subscriptions**: Generate a complete, directly importable client configuration from deployed nodes in one step, and publish it as an HTTPS **subscription link** (domain certificate / IP certificate / self-signed certificate, optional age encryption). Scan the QR code to import.
+- **Deployment**: One-click deployment and management of 13 proxy protocols. All protocols run as Mihomo listeners, and several can be deployed at the same time. After deployment you get a client configuration, share link and QR code that can be imported directly
+- **Routing and configuration**: View and change the routing on a map, and edit lines, proxy groups, rule providers (Geo / SukkaW presets), rules, DNS, TUN, sniffing and more. Before anything is written, you see a list of what changes and `mihomo -t` validates it. You can undo it at any time
+- **Client profiles**: Make a complete profile for each phone, computer or router. Routing is set up already and can be changed further. When the nodes on the server change, the profiles follow
+- **Subscription links**: Turn a client profile into a link and a QR code. Devices import it once and update by themselves from then on, and you can see which device does not have the latest version yet
+- **Firewall**: See which ports are blocked and open or close them right there. Deploying a node can open its port along the way
 
 No complex configuration is required, suitable for both beginners and advanced users.
 
 ## ✨ Features
 
-- 🚀 **One-click deployment** - Automatically downloads Mihomo, obtains certificates, and generates keys and configuration
-- 🖥️ **Terminal graphical interface** - Operated with arrow keys/mouse. Forms automatically show the fields to fill in based on the selected protocol and options, and input errors are flagged immediately
+- 🚀 **One-click deployment** - Automatically downloads Mihomo, obtains certificates, generates keys and configuration, and opens the firewall port
+- 🖥️ **Terminal graphical interface** - Number keys switch pages, arrow keys and mouse do the rest. Forms only show what needs to be filled in, explain the field you are on, and check ports and domains on the spot
 - ⚒️ **"Dual-mode" deployment** - Both Systemd and Docker modes
 - 🔧 **Multi-protocol support** - Supports 13 mainstream proxy protocols. Several can be deployed at once, and multiple nodes of the same protocol are also possible
 - 🎯 **Multiple security modes** - Choose from TLS (optional ECH), Reality, and ShadowTLS v3 / JLS / Restls camouflage
 - 🚚 **Multiple transport layers** - WebSocket / gRPC / XHTTP, which can be placed behind a CDN
 - 🔒 **Certificate management** - Automatically obtains and renews SSL certificates, stored separately by domain name
-- 📋 **Node details** - View each node's YAML, Compact format, share link and QR code at any time, with one-click copy
-- 🔀 **Server-side routing** - Outbound proxies (WARP, etc., importable via share links/subscriptions), proxy collections, proxy groups, rule sets (Geo / SukkaW presets), rules and sub-rule editing. The routing wizard generates rules once you pick a rule set and an outbound
-- 🧩 **Other modules** - DNS (fake-ip / redir-host templates), general settings, TUN, sniffing, plus YAML editing of any top-level configuration
-- 🔗 **Subscription links** - Publish the client configuration as an HTTPS subscription link and QR code: domain certificate, IP certificate or self-signed certificate, with custom or random access paths and optional age encryption. The configuration file a subscription points to and its settings can be changed at any time
-- 📦 **Client configuration** - Generate a complete, directly importable client configuration from deployed nodes in one step (proxy groups, routing rules, DNS, TUN)
-- ✅ **Validate before applying** - Changes enter a draft first, and are written only after the diff preview and `mihomo -t` validation pass. Supports hot reload and undo from backups
+- 📋 **Node details** - View each node's parameters with explanations, YAML, Compact format, share link and QR code at any time, with one-click copy. Press `e` to change the port, password or encryption, or to add users for other people; everything else stays the same
+- 🔀 **Server-side routing** - Nodes, rules and targets are drawn from left to right and can be rearranged directly. Edit lines (WARP, etc., importable via share links/subscriptions), proxy providers, proxy groups, rule providers (Geo / SukkaW presets), rules and sub-rules. The routing wizard writes the rules once you pick sites and a line
+- 🧱 **Firewall management** - Opens and closes ports in ufw, firewalld, nftables and iptables. Mihomo's management port cannot be opened, and the port SSH is using cannot be closed
+- 📦 **Client profile management** - Create, import, rename, duplicate and back up. Nodes, routing, proxy groups, DNS, TUN and more can be edited, and profiles follow the nodes on the server
+- 🔗 **Subscription links** - Domain certificate, IP certificate, self-signed certificate, or plain HTTP for use in a LAN only. Custom or random access paths, optional age encryption, and the time of each device's last update
+- 🧩 **Forms for every setting** - 28 line types, 20 inbound types, DNS, hosts, port forwarding, TUN, sniffing, controller, time sync and more, without writing YAML. Rarely used settings stay folded away until you need them
+- ✅ **Validate before applying** - Changes enter a draft first. You see what changes, and it is only written after `mihomo -t` passes. Supports hot reload and undo from backups
 - 💾 **Configuration safety** - When modifying `config.yaml`, comments and hand-written content are preserved, and an automatic backup is made before every change
-- 📊 **Service management** - Running status, restart, live logs and uninstall, with automatic detection of Systemd / Docker deployments
-- 📈 **Live visualization** - A one-line status summary on the home page; braille traffic chart, per-node listening status and live rates; a live connections page sorted by rate with outbound chains; top destinations and outbounds in the logs; current selection and latency for proxy groups
-- 🎨 **Interface and motion** - Dark, day and high-contrast themes; screen transitions, data transitions, status animations and a deployment success effect; reduce or turn off motion in `F3` interface settings; not sure which protocol to deploy? Press `h` and answer 3 questions for a recommendation
+- 🩺 **Checkup** - Press `f` to check the service, ports, firewall, certificates, lines and more one by one, with the impact, the cause and the key to press
+- 📈 **Live visualization** - The overview shows a traffic chart, where the traffic goes and the sites being visited. The connections page sorts by speed and shows how much each device uses. Logs are translated into everyday language
+- 📊 **Service management** - Running status, restart, logs and uninstall, with automatic detection of Systemd / Docker deployments
+- 🎨 **Interface and motion** - Dark, day and high-contrast themes for true color and 256-color terminals. Motion can be reduced or turned off, and the interface comes in 5 languages
 
 ## 🖼️ Interface Preview
 
 > Screenshots use sample data (sample IPs, sample domains, fictional hostnames and running status).
 
-| Deployment wizard: protocol cards, marking transport layer, certificate, Reality and CDN | Deployment complete: step checklist and detailed log, QR code can be displayed directly |
+| Choosing a protocol: describe your situation, the best fit moves to the top | Deployment complete: scan the code, with the next steps listed beside it |
 | :---: | :---: |
-| ![Choose protocol](screenshots/en/protocols.png) | ![Deployment complete](screenshots/en/deploy-done.png) |
-| **Routing overview: inbound → rules → outbound → proxy, at a glance** | **Routing wizard: pick rule sets and an outbound, rules are generated automatically** |
-| ![Routing overview](screenshots/en/overview.png) | ![Routing wizard](screenshots/en/wizard.png) |
-| **Configuration modules: grouped cards for routing, outbound and basic settings** | **Live logs: colored by level, with rules and outbounds highlighted** |
-| ![Configuration modules](screenshots/en/modules.png) | ![Live logs](screenshots/en/logs.png) |
-| **Command palette (Ctrl+P): search for and jump to any feature** | **Subscription links: HTTPS subscription + QR code, optional age encryption** |
-| ![Command palette](screenshots/en/palette.png) | ![Subscription links](screenshots/en/subscription-result.png) |
-| **Live connections: destination, node, outbound chain and rate of every connection** | **Help me choose: answer 3 questions to get a suitable protocol** |
-| ![Live connections](screenshots/en/connections.png) | ![Help me choose](screenshots/en/advice.png) |
+| ![Choosing a protocol](screenshots/en/protocols.png) | ![Deployment complete](screenshots/en/deploy-done.png) |
+| **Routing: the thicker the line, the more traffic. Select a rule to understand it** | **Routing wizard: pick sites and a line, the rules are written for you** |
+| ![Routing](screenshots/en/overview.png) | ![Routing wizard](screenshots/en/wizard.png) |
+| **Firewall: green lines get in, red lines are blocked, one key opens them** | **Client profiles: how each one reaches your devices and which device is behind** |
+| ![Firewall](screenshots/en/firewall.png) | ![Client profiles](screenshots/en/clients.png) |
+| **Connections: the line each connection takes and how much each device uses** | **Logs: in everyday language, with errors and advice summed up on the right** |
+| ![Connections](screenshots/en/connections.png) | ![Logs](screenshots/en/logs.png) |
+| **Checkup: goes through everything and tells you what is wrong** | **I want to…: press Space, say what you want, and the right page opens** |
+| ![Checkup](screenshots/en/checkup.png) | ![I want to…](screenshots/en/goals.png) |
+| **Settings: every card shows its current state** | **Explain: press `?` on any page to see what each area is for** |
+| ![Settings](screenshots/en/modules.png) | ![Explain](screenshots/en/guide.png) |
 
 ## 🌐 Supported Protocols
 
@@ -92,7 +98,7 @@ The server requires Mihomo v1.19.35 or newer (a fresh install automatically inst
 - **Python**: Does not need to be installed in advance. The install script uses [uv](https://github.com/astral-sh/uv) to download Python 3.12 and places it in the script directory, without affecting the system's Python
 - **Permissions**: Root user privileges
 - **Architecture**: x86_64, ARM64, ARMv7
-- **Terminal**: An SSH terminal that supports UTF-8 (such as Windows Terminal, iTerm2, Xshell, FinalShell). The VNC console on a VPS web page may not display correctly
+- **Terminal**: An SSH terminal that supports UTF-8 (such as Windows Terminal, iTerm2, Xshell, FinalShell). A window of at least 140 columns × 40 rows is recommended; the larger it is, the more it shows. The VNC console on VPS web pages may not display correctly
 - **Network**: Must be able to access GitHub, PyPI and the certificate authority (Let's Encrypt); Docker deployment also needs to be able to pull Docker images
 
 ### One-click Installation
@@ -133,7 +139,7 @@ wget https://github.com/uwaru/MScript/archive/refs/heads/main.zip && unzip main.
 
 ### Upgrading the Mihomo core
 
-When an installed Mihomo is detected on the machine, the script does not upgrade it automatically. New protocols require Mihomo v1.19.35 or above. You can check the current version with `mihomo -v` (it is also shown on the home page).
+When an installed Mihomo is detected on the machine, the script does not upgrade it automatically. New protocols require Mihomo v1.19.35 or above. You can check the current version with `mihomo -v` (it is also shown on the overview and service pages).
 
 **Systemd deployment**: After deleting the old program, redeploy any node in the program (keeping the node name unchanged replaces it). The latest version is downloaded automatically and the service is restarted:
 
@@ -183,77 +189,104 @@ export UV_PYTHON_INSTALL_DIR=$PWD/.uv/python UV_CACHE_DIR=$PWD/.uv/cache
 
 ## 📚 Usage Guide
 
-### Home Page
+### Interface
 
-After startup, you enter the home page:
+The navigation on the left has two workspaces, server and client. Press `0` to switch between them:
 
-- **One-line status**: the top of the page states the conclusion, such as "All good · 3 nodes online" or "1 node is not listening on its port"; when something is wrong the hint bar at the bottom turns yellow and suggests the next step
-- **Status cards** (refresh every 2 seconds): service (running status, Mihomo version, uptime, memory usage), system (load, memory, boot duration and trends), real-time traffic (upload/download rate, connection count and braille traffic chart; requires the external controller to be enabled in "General settings"), node count
-- **Node list**: name, protocol (fixed colour and letter code), port, listening status, live connections and rate, security layer; on the right is a preview of the selected node (server address, live rate, share link)
-- **When there are no nodes yet**: recommended protocol cards are shown (such as Vless + Reality, which requires no domain). Selecting one enters deployment directly
-- When the terminal is small, secondary content such as the logo and preview is hidden automatically, so 80×24 still works normally
+| Key | Server | Client |
+| ---- | ---- | ---- |
+| `1` | Overview: any problems, traffic and nodes | Profiles: all client profiles |
+| `2` | Connections: every connection right now | Nodes: the nodes in this profile |
+| `3` | Routing: node → rule → target | Routing: the rules of this profile |
+| `4` | Firewall: open and close ports | Proxy groups |
+| `5` | Settings: lines, proxy groups, DNS and other modules | Settings: ports, DNS, TUN, backups, etc. |
+| `6` | Logs | Subscription: links, QR codes and devices |
+| `7` | Service: status, restart, uninstall | Preview: full content and how to get it onto a device |
 
-| Key | Function |
-| ---- | ---- |
-| `n` | Deploy a node |
-| `↑` `↓` + `Enter` | View node details |
-| `c` / `y` | Copy the share link / client YAML of the selected node |
-| `v` | Show the QR code of the selected node (scan with a phone to import) |
-| `d` | Delete the selected node |
-| `m` | Configuration modules (routing, outbound proxies, proxy groups, rules, DNS, client configuration, etc.) |
-| `o` | Routing overview |
-| `k` | Live connections: destination, node, outbound chain and rate of current connections; `s` changes the sort order, `/` filters |
-| `s` | Service management |
-| `l` | Live logs |
-| `b` | Subscription links |
-| `r` | Refresh |
-| `q` | Quit |
-
-Available on every page:
+Every entry shows its current state below its name, such as "2 ports blocked". Available on every page:
 
 | Key | Function |
 | ---- | ---- |
-| `Ctrl+P` | Command palette: type a keyword to jump directly to any feature, protocol deployment, node or configuration module (e.g. `hy2`, `rules`, `logs`) |
-| `?` | Keyboard shortcut help for the current page |
-| `Ctrl+T` | Switch color theme (several built-in themes; the choice is saved) |
+| `Space` | I want to…: type what you want to do (such as `phone`, `slow`, `ads`); the right page opens with the options already chosen |
+| `?` | Explain: marks what each area of the current page is for and how to use it, and lists the available keys |
+| `Ctrl+P` | Search for and jump to any feature, protocol, node or configuration module |
 | `F2` | Switch interface language (English / Русский / فارسی / 繁體中文 / 简体中文); MScript restarts automatically |
-| `F3` | Interface settings: theme, motion level (full / reduced / off), startup animation |
+| `F3` | Interface settings: theme, number of colors (true color / 256 colors), motion (full / reduced / off), startup animation, language |
+| `Ctrl+L` | Redraw a garbled screen |
 | `Esc` | Back |
 
 The keys available on the current page are shown at the bottom of the screen, and you can also click with the mouse.
 
+### Overview
+
+After startup, you enter the overview:
+
+- **Top**: normally just "All good" and the result of each check. When something is wrong, it states the impact, the cause and which key to press
+- **Download**: live rate, total traffic and a chart of the last few minutes, colored by where the traffic went
+- **Traffic destinations**: nodes on the left (protocol, port, whether it is listening, rate, connections and devices), targets on the right. The thicker the line, the faster. Select a node with `↑` `↓` and its lines light up
+- **Right side**: common actions for the selected node and who is using it, the sites being visited, and the server's resources
+- **Recent activity**: new devices, line switches, errors and deployments; errors come with advice
+- **When there are no nodes yet**: recommended protocol cards are shown (such as Vless + Reality, which needs neither a domain nor a certificate). Selecting one starts the deployment
+
+| Key | Function |
+| ---- | ---- |
+| `n` | Deploy a node |
+| `f` | Checkup |
+| `↑` `↓` + `Enter` | Select a node, view all its parameters with explanations |
+| `c` / `y` | Copy the share link / client YAML of the selected node |
+| `v` | Show the QR code of the selected node (scan with a phone to import) |
+| `d` | Delete the selected node |
+| `e` | Turn on live data |
+| `t` | Restart Mihomo |
+| `a` / `u` | Apply the changes in the draft / backups and restore |
+| `b` | Subscription links |
+| `q` | Quit |
+
+> Traffic, connections and latency come from Mihomo's external controller. If it is not enabled yet, press `e`: it is set to listen on this machine only with a random secret, and takes effect after you confirm.
+
+### Checkup
+
+Press `f` to check the service, ports, firewall, configuration, certificates, targets, errors, resources, live data and subscriptions one by one. Problems are shown with their impact and cause, and with keys you can press right away. Press `c` to copy the diagnostics (without passwords) if you want to ask someone for help.
+
 ### Deploying a Node
 
-1. **Choose a protocol**: The 13 protocols are displayed as cards, marking the transport layer (TCP/UDP), whether a certificate is required, whether Reality is supported, and whether it can be placed behind a CDN. Press `/` and type a keyword to filter (e.g. `udp`, `reality`, `cdn`); not sure which one to pick? Press `h` and answer 3 questions (domain or not, stable network or not, CDN or not) for a recommendation
-2. **Fill in the form**: Only the fields relevant to the current options are shown (for example, after choosing Reality, certificate-related items are no longer shown). Items with a "default" value can be left unchanged
-   - **Basic settings**: Deployment method (Systemd / Docker), node name, port (defaults to a random unused port)
+1. **Choose a protocol**: The 13 protocols are listed in one table that marks the transport, whether a domain is needed, tolerance to packet loss, CDN support and camouflage. Describe your situation with `d` (domain), `w` (network) and `c` (CDN); the best fit moves to the top, and the right side says why it suits you and what to prepare
+2. **Fill in the settings**: Only the fields relevant to the current options are shown. Fields with `*` are required, everything else has a default. The top right explains the current field, the bottom right shows what you will get. Whether the port is taken and whether the domain points to this server is checked on the spot
+   - **Basic settings**: Deployment method (Systemd / Docker), node name, port (defaults to a random unused port), open the port too (shown when a firewall would block it)
    - **Security layer**: TLS / Reality / TLS camouflage / no TLS (depending on the protocol); TLS requires a domain, certificate type and email, with optional ECH
    - **Transport layer**: TCP / WebSocket / gRPC / XHTTP (depending on the protocol)
    - **Multiplexing**: Optional sing-mux and TCP Brutal
    - **Protocol parameters**: Leave password/UUID etc. blank to generate them automatically
-3. **Confirm**: After clicking "Deploy", the runtime environment is checked and keys are generated, then the complete configuration is shown for confirmation. No configuration is modified before confirmation
-4. **Deploy**: Obtain or generate certificates, write the configuration, and start the service. The left side shows the step checklist (the current step is animated); a progress bar is shown when downloading Mihomo, and the detailed log is on the right
-5. **View the node**: After deployment completes, you can display the QR code directly, or open the node details to get the client configuration
+3. **Deploy**: Checks the environment, installs Mihomo, generates keys, opens the port, prepares the certificate, writes the configuration, starts the service, and finally confirms that the port is really listening. If something needs your attention (such as a self-signed certificate or port 80 having to be open), you are asked first
+4. **Done**: The QR code is on the right. `c` copies the link, `y` copies the YAML, `b` takes you to the client profiles; profiles with auto sync turned on already include the new node
+5. **If it fails**: You see which step failed, why (such as the port being used by nginx) and what you can do: try another port, use a self-signed certificate, undo this deployment (restores the previous configuration and closes the port it opened), or copy the diagnostics
 
 **Note: In the generated client configuration, `server` is always the server's public IP, and the certificate domain is placed in SNI (`sni` / `servername`). Therefore self-signed certificates can use any domain, and the domain does not need to resolve to the server. When traffic passes through a CDN, fill in the CDN domain under "Access via CDN" in the deployment form (see [Transport layer](#transport-layer)).**
 
 ### Node Details
 
+Select a node on the overview and press `Enter`.
+
+![Node details](screenshots/en/node.png)
+
 | Tab | Content |
 | ---- | ---- |
-| Overview | Node parameters, server address, deployment time; firewall opening command, service management commands, certificate location |
+| Parameters | All parameters, with what each one does on the right (press `i` to hide). Passwords are hidden by default. Also whether the firewall lets the port through, service management commands and the certificate location |
 | Client YAML | Can be placed directly into the proxies of a client configuration |
 | Compact | Single-line format |
 | Share link / QR code | For protocols that support share links; mobile clients can scan directly |
 | Surge format | Snell v4/v5 only |
-| Server config | The listener of this node in `config.yaml` |
+| Server configuration | The listener of this node in `config.yaml` |
 
 | Key | Function |
 | ---- | ---- |
-| `y` / `c` / `u` | Copy YAML / Compact / share link |
+| `e` | Edit: change the port, password, encryption and other settings, and add more users (one link each) and more ports. Whatever you leave alone stays the same |
+| `c` / `y` / `o` | Copy share link / YAML / Compact |
 | `v` | QR code (use `←` `→` to switch when there are multiple links) |
+| `x` | Show or hide passwords |
 | `g` | After the server's public IP changes, regenerate the client configuration with the new address |
 | `n` | CDN settings: whether to access via CDN, CDN domain (WS / gRPC / XHTTP nodes) |
+| `w` | Open the firewall page |
 | `d` | Delete node |
 | `Esc` | Back |
 
@@ -261,63 +294,114 @@ Copying uses the terminal's OSC 52 feature, which requires terminal support (Win
 
 ### Configuration Modules (Routing, Outbounds, DNS, etc.)
 
-On the home page, press `m` to enter "Configuration modules", where you can edit the parts of `config.yaml` other than the listeners. All changes are first saved in a **draft**, and are written together after confirmation:
+Press `5` for "Settings", where every part of `config.yaml` can be edited with forms. Press `3` to change the routing directly on the map. All changes are first saved in a **draft**, and are written together after confirmation:
 
-1. Make changes in the modules (multiple modules can be changed in succession). The "Configuration modules" page will indicate that there are unapplied changes
-2. Press `a` to preview the diff: a line-by-line comparison of `config.yaml` before and after the changes is shown
+1. Make changes in the modules (multiple modules can be changed in succession). The top right shows that there are unapplied changes
+2. Press `a` (`s` on the routing map) to open "Apply changes": the left side lists what changes in everyday language, the right side is a line-by-line comparison of `config.yaml`
 3. The modified configuration is automatically validated with `mihomo -t` (for Docker deployments, the Mihomo image is used for validation). If validation fails, nothing is written
 4. Write to `config.yaml` (an automatic backup is made before writing) and reload: Systemd deployments with the external controller enabled are hot-reloaded directly, otherwise the service is restarted
-5. If you are not satisfied, you can restore to any point before a change in "Backups and undo"; press `x` to discard unapplied changes in the draft
+5. If you are not satisfied, you can go back to any point before a change in "Backup and undo", which first tells you what restoring would change. Press `x` to discard unapplied changes in the draft
 
 | Module | Description |
 | ---- | ---- |
-| Routing wizard | Choose rule sets (presets or custom) → choose an outbound (existing proxy groups/proxies, DIRECT, REJECT, or create a new proxy group) → automatically generate `rule-providers` and `rules`. It can apply only to specified inbound nodes (`IN-NAME`) |
-| Routing overview | Uses a tree diagram to show where "inbound → rules → outbound → proxy" leads, a bar chart shows the number of rules assigned to each outbound, and rules that reference non-existent outbounds are flagged |
-| Outbound proxies | Outbounds used when the server accesses target websites, such as Cloudflare WARP or other servers. You can paste share links, base64 subscription content, or import YAML, or enter a subscription address for a one-time import. You can also create new ones from templates (WireGuard/WARP, SOCKS5, HTTP, SS, VLESS Reality, etc.) |
-| Proxy collections | `proxy-providers`: a subscription address or local file, with optional filtering and health checks |
-| Proxy groups | `select` / `url-test` / `fallback` / `load-balance`; members are ordered by the sequence in which they were selected |
-| Rule sets | 50+ common preset rule sets: GeoSite / GeoIP (mrs format) from [MetaCubeX meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat) and rule sets from [SukkaW](https://ruleset.skk.moe). You can also define custom addresses, local files, or write rules directly (inline) |
-| Rules | Lists all rules and checks each one (format, whether referenced outbounds and rule sets exist, rules that never take effect after MATCH, duplicate rules). Add, edit, delete and reorder with a form or as text |
+| Routing wizard | Pick sites (preset or custom rule providers) → pick a line (existing proxy groups/lines, DIRECT, REJECT, or a new proxy group) → `rule-providers` and `rules` are generated. The bottom right lists what will be done and warns you about rules that would never take effect. It can apply only to specified nodes (`IN-NAME`) |
+| Routing map | Nodes, rules and targets from left to right; the thickness of the lines is the live traffic. Select a rule and one sentence below explains it. `[` `]` change the order, `z` undoes, `w` opens the wizard |
+| Rules | Lists all rules and checks each one (format, whether referenced outbounds and rule providers exist, rules that never take effect after MATCH, duplicate rules). Add, edit, delete and reorder with a form or as text; AND / OR / NOT take one condition per line, which you can also pick from a list |
+| Rule providers | 50+ common presets: GeoSite / GeoIP (mrs format) from [MetaCubeX meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat) and the lists from [SukkaW](https://ruleset.skk.moe). You can also use custom addresses, local files, or write rules directly (inline) |
 | Sub-rules | `sub-rules`, entered from the main rules using `SUB-RULE,(condition),sub-rule-name` |
-| General settings | Run mode, log level, IPv6, external controller (needed for hot reload), Geo data, etc. |
-| DNS | Edit with a form, or apply a redir-host / fake-ip template (overseas or domestic DNS) |
-| TUN / Sniffing | Edit with a form |
-| Other modules | Edit any top-level configuration in YAML, such as `hosts`, `tunnels`, `ntp` |
-| Client configuration | Use the client configuration of deployed nodes to generate a **complete client configuration** (proxy groups, routing rules, DNS, TUN, sniffing), save it to `/root/.config/mihomo/mscript/exports/` or copy it. It can be imported directly into mihomo clients such as Clash Verge Rev, Mihomo Party and FlClash |
-| Backups and undo | View the difference between each backup and the current configuration, and restore any one of them |
+| Lines | Outbound proxies the server uses to reach websites, such as Cloudflare WARP or other servers. You can paste share links, base64 subscription content or YAML, or enter a subscription address for a one-time import. You can also choose one of 28 types (WireGuard/WARP, VLESS, Hysteria2, Shadowsocks, SOCKS5, etc.) and fill in its form |
+| Proxy groups | `select` / `url-test` / `fallback` / `load-balance`; members are ordered by the sequence in which they were selected. A group can include all lines, leave out some types and set when to test |
+| Proxy providers | `proxy-providers`: a subscription address, a local file or nodes written directly, with optional filtering and health checks. Nodes can be changed in bulk (names, UDP, which line to go through first, etc.) |
+| Inbound | Where traffic comes in: deployed nodes, local proxies (HTTP / SOCKS5), transparent proxies (Redirect / TPROXY / TUN), port forwarding, etc. You are warned when one has no password and is open to other devices |
+| Local proxy and sign-in / Port forwarding | Ports such as `mixed-port`, which devices may use them, usernames and passwords; `tunnels` send the traffic of a port to a fixed address, through a line if you like |
+| DNS / hosts | Edit with a form, or apply a redir-host / fake-ip template (overseas or domestic DNS). Choose servers by domain and when to use the fallback servers; "Add server" helps with parameters such as the line to query through or forcing HTTP/3 |
+| TUN / Sniffing | Which networks, interfaces and users enter TUN; which ports to sniff for each protocol and whether to replace the target |
+| General settings / Controller and web dashboard | Run mode, log level, IPv6 and connections; the external controller (needed for hot reload and live data), its secret and the web dashboard. You are warned when the controller does not listen on this machine only |
+| Time sync / Certificate / Geo data / Cache and experimental features | Network time when the system clock is wrong; the controller's certificate and extra trusted certificates; downloading and updating Geo data; what is kept after a restart |
+| Other modules | Edit any top-level configuration directly in YAML; you are warned about keys mihomo does not know |
+| Backup and undo | See what restoring each backup would change, and restore any one of them |
+
+Forms start with the common settings; turn on "Show all settings" to see the rest. The right side explains the current item and gives its name in the configuration file. Only what you changed is written; other settings, comments and handwritten content stay as they are.
+
+| ![Line form](screenshots/en/line.png) | ![Edit node](screenshots/en/node-edit.png) |
+| :---: | :---: |
+| **Adding a line with a form: the right side explains the current item** | **Editing a node: separate passwords for other people, port and other settings** |
 
 Common keys on list pages: `a` add, `e` / `Enter` edit, `y` edit as YAML, `d` delete (also cleans up references to it in proxy groups and rules; the list is shown before deletion), `[` `]` adjust order. When renaming, references in rules and proxy groups are updated together.
 
 Routing example: send traffic for AI services such as OpenAI and Claude through WARP on the server
 
-1. "Outbound proxies" → `a` → choose the WireGuard / WARP template and fill in the private key and address generated by wgcf
-2. "Routing wizard" → for preset rule sets choose `geosite-openai`, `geosite-anthropic` (or `geosite-category-ai-!cn`) → for the outbound choose "Create new proxy group", name it `AI`, and select `WARP` and `DIRECT` as members → preview and generate
-3. Return to "Configuration modules", press `a`, and after confirming the diff and validation results, write the changes
+1. "Lines" → `a` → choose WireGuard / WARP and fill in the private key and address generated by wgcf
+2. "Routing wizard" → under "Common sites" choose `OpenAI / ChatGPT` and `Anthropic / Claude` → under "Which line to use" choose "New proxy group…", name it `AI`, and select `WARP` and `DIRECT` as members → preview and generate
+3. Press `a` to open "Apply changes", and write it after checking the changes and the validation result
+
+### 🧱 Firewall
+
+Press `4`. Each line is a port: a green line passes the wall, so it can be reached from outside; a red line stops at the wall, so it is blocked.
+
+- **Ports to open**: the ports used by nodes, the subscription server, certificate renewal (80) and SSH. You see at a glance which one is blocked
+- **Open but not used**: for example ports left over from deleted nodes. If you do not recognise one, you can close it
+- **For this machine only, cannot be opened**: Mihomo's management port (external controller), and local proxy and DNS ports without a password. Port ranges that contain them are refused as well. If one can be reached from outside right now, you are warned, and `Enter` closes it
+
+| Key | Function |
+| ---- | ---- |
+| `Enter` | Open or close the selected port |
+| `a` | Open all ports in use |
+| `n` | Open another port, such as `8080/tcp` or `5000-5010/udp` |
+| `o` / `x` | Turn the firewall on / off (ufw, firewalld). Before turning it on, SSH and the ports in use are opened |
+| `r` | Check again |
+
+ufw, firewalld, nftables and iptables are supported, and the one in effect is detected automatically. The port SSH is using cannot be closed here. Ports opened in nftables are lost when the server restarts, and iptables needs `iptables-persistent` to keep them; the page tells you so.
+
+> Your cloud provider's security group is separate: open the same ports in the provider's web console as well.
+
+### 📦 Client Profiles
+
+Press `0` to switch to the client workspace. A client profile contains everything: nodes, routing rules, proxy groups, DNS and more. It can be imported directly into clients based on the mihomo core, such as Clash Verge Rev, Mihomo Party and FlClash.
+
+| Profiles | New profile |
+| :---: | :---: |
+| ![Profiles](screenshots/en/clients.png) | ![New profile](screenshots/en/client-new.png) |
+
+1. **Create**: Press `n` in the profile list and pick the device it is for (phone / computer / router). That is enough, everything else has a default. For the routing, choose common routing (separate groups for ads, AI, streaming and Telegram), minimal routing or proxy everything
+2. **Import**: Press `i` to paste a complete YAML or share links, or enter a subscription address (imported once, not updated automatically)
+3. **Edit**: Once a profile is selected, pages `2` to `7` on the left edit that profile: add or remove nodes, adjust the routing, change proxy groups, DNS and TUN, or edit the YAML directly under "Preview"
+4. **Save**: Press `s` to see what changed. After the check passes it is saved, and devices get it with their next update. Each profile has its own draft and backups
+
+**Following the server**: When nodes are added, changed or deleted on the server, profiles with auto sync turned on are updated as well. New nodes are added to the proxy groups, and what you changed yourself is kept. Press `f` to turn auto sync on or off, `g` to sync by hand.
+
+Other keys in the profile list: `v` QR code, `c` copy link, `l` create a subscription link, `r` rename (the subscription links stay the same), `p` duplicate, `d` delete (backed up first), `u` backup and undo, `x` discard unsaved changes.
 
 ### 🔗 Subscription Links (Key Feature)
 
-Turn the generated complete client configuration into an **HTTPS subscription link**: add the subscription (URL) in the client to import it in one step. Later, when the client configuration with the same name is regenerated on the server, the client can update the subscription to get the new configuration. Mobile clients can also scan the QR code directly. The subscription server is implemented using only the Python standard library and runs as the `mscript-sub` system service.
+Turn a client profile into a link: devices import it once, and when you change the profile later, they update by themselves. Phones can simply scan the QR code. Press `l` in the profile list or under "Preview" to create one, and `6` in the client workspace to manage all links. The subscription server is implemented using only the Python standard library and runs as the `mscript-sub` system service.
 
 | Fill in subscription settings | Subscription link and QR code | Subscription management |
 | :---: | :---: | :---: |
 | ![New subscription](screenshots/en/subscription-form.png) | ![Subscription link](screenshots/en/subscription-result.png) | ![Subscription management](screenshots/en/subscription-manage.png) |
 
-**Entry points**: After a node is deployed successfully, you are asked whether to generate a client configuration and create a subscription link. You can also do so at any time by pressing `b` on the home page, clicking "⇪ Subscription link", or from "Configuration modules → Subscription links" or the client configuration preview page (press `b`).
+**Encryption method** (set when creating the first link; afterwards press `s` on the subscription management page to change it)
 
-**Creation steps**
+| Method | Description |
+| ---- | ---- |
+| Domain certificate (recommended) | A Let's Encrypt trusted certificate. Requires a domain already resolving to the server's IP; if a certificate for the same domain was already requested for a node, it is reused directly |
+| IP certificate | A short-lived Let's Encrypt certificate issued for a public IP (valid for about 6 days). acme.sh renews it automatically every 3 days. Requires acme.sh to support `--cert-profile` (MScript runs `acme.sh --upgrade` first) |
+| Self-signed certificate | No domain required, but **the client must disable certificate verification when downloading the subscription** (if the client supports it), so a man-in-the-middle could intercept or tamper with it. You are asked to confirm this choice |
+| Unencrypted (HTTP) | No certificate required, **only for a LAN you trust**, such as your home network |
 
-1. **Choose a certificate** (set when first creating; afterwards it can be changed on the subscription management page by pressing `s`)
-   - **Domain certificate**: A Let's Encrypt trusted certificate. Requires a domain already resolving to the server's IP; if a certificate for the same domain was already requested for a node, it is reused directly
-   - **IP certificate**: A short-lived Let's Encrypt certificate issued for a public IP (valid for about 6 days). acme.sh renews it automatically every 3 days. Requires acme.sh to support `--cert-profile` (MScript runs `acme.sh --upgrade` first)
-   - **Self-signed certificate**: No domain required, but **the client must disable certificate verification when downloading the subscription** (if the client supports it). After disabling, there is a risk of the subscription being intercepted or tampered with by a man-in-the-middle. You will be asked to confirm again when choosing this option
-   - Domain certificates and IP certificates both temporarily need port 80 to complete HTTP-01 validation (mihomo is temporarily stopped and restarted automatically afterwards)
-2. **Configure the subscription**: name, which client configuration file to use, access path (Token; leave blank to generate a random path automatically), and the suggested update interval
-3. **age encryption (optional)**: The subscription content is encrypted with [age](https://age-encryption.org) (ASCII armor format, X25519 keys). MScript can generate a key pair, or you can supply your own public key.
-   - Decryption is supported from mihomo core v1.19.27 onwards: the main configuration uses the environment variable `CLASH_AGE_SECRET_KEY` or the startup parameter `-age-secret-key`, and `proxy-provider` uses the `age-secret-key` field
-   - **First confirm that the client you use supports age-encrypted subscriptions.** Clients that do not support it will fail to import. A reminder is shown again when enabling it
-4. **Complete**: Shows the subscription link, QR code and firewall opening command. When age encryption is enabled, the private key is shown (keep it safe and enter it into the client)
+Domain certificates and IP certificates both temporarily need port 80 to complete HTTP-01 validation (mihomo is temporarily stopped and restarted automatically afterwards).
 
-**Subscription management**: View all subscription links and the subscription server status (running state, address, certificate type and expiry date). `a` create new, `e` modify (change client configuration file, access path, update interval, encryption method), `d` delete (the link becomes invalid immediately), `v` QR code, `c` copy link, `k` view age private key, `s` server settings, `g` generate client configuration, `t` / `x` restart / stop the subscription server. Changes to a subscription take effect immediately without restarting the service; the new certificate is also loaded automatically after certificate renewal.
+> ⚠️ **Unencrypted HTTP**: The profile is sent as plain text, including the passwords and keys of all nodes. Everyone in the same network can read it, and can also pose as this server and give your devices a different profile. Never use it on public Wi-Fi, in a company network or over the internet. When you choose it, the address changes to the server's LAN address and the subscription server only listens on that address. If you enter a public address, you keep getting a warning.
+
+**Subscription settings**: name, which profile it serves, access path (Token; leave blank to generate a random path automatically), the suggested update interval, and whether to open the port too.
+
+**age encryption (optional)**: The subscription content is encrypted with [age](https://age-encryption.org) (ASCII armor format, X25519 keys). MScript can generate a key pair, or you can supply your own public key.
+
+- Decryption is supported from mihomo core v1.19.27 onwards: the main configuration uses the environment variable `CLASH_AGE_SECRET_KEY` or the startup parameter `-age-secret-key`, and `proxy-provider` uses the `age-secret-key` field
+- **First confirm that the client you use supports age-encrypted subscriptions.** Clients that do not support it will fail to import. A reminder is shown again when enabling it
+- The private key is shown when it is done. Keep it safe and enter it into the client
+
+**Subscription management**: Shows which profile each link serves, which devices updated recently and whether they have the latest version, and the status of the subscription server (address, encryption method, certificate expiry). `a` create new, `e` modify, `d` delete (the link becomes invalid immediately), `v` QR code, `c` copy link, `k` view age private key, `p` edit this profile, `s` server settings, `t` / `x` restart / stop the subscription server. Changes take effect immediately without restarting the service; the new certificate is also loaded automatically after certificate renewal.
 
 > The access path in a subscription link works like a password: anyone who knows the link can download a configuration containing all node keys, so do not leak it. If you suspect a leak, change the access path in subscription management to invalidate the old link.
 
@@ -405,7 +489,7 @@ Keys for Reality, Vless Encryption, ECH and Sudoku are generated with `mihomo ge
 
 ## 🔧 Service Management
 
-In MScript, press `s` to enter service management (status, restart, uninstall), and press `l` to view live logs. Logs are colored by level, and the target, matched rule and outbound in connection logs are highlighted. `/` filters by keyword, `w` shows only warnings and errors, `p` pauses/resumes, and `c` clears the screen.
+In the server workspace, press `7` for the service: running status, resource usage and file locations, `t` restart, `o` original status output, `u` uninstall. Press `6` for the logs: visits and errors are translated into everyday language, with errors and advice summed up on the right. `/` filters by keyword, `w` shows errors only, `o` switches to the original text, `p` pauses/resumes, `c` clears the screen. Press `2` for the connections: the site, device, node, matching rule and target of each one. `s` changes the sort order, `/` filters, `d` shows only the selected device, `p` pauses/resumes.
 
 You can also use the following commands directly:
 
@@ -450,8 +534,8 @@ The Docker deployment uses the `metacubex/mihomo:latest` image, runs in host net
 - **Certificate files**: `/root/.config/mihomo/certs/<domain>.crt` (stored separately by domain)
 - **Private key files**: `/root/.config/mihomo/certs/<domain>.key`
 - **Node records**: `/root/.config/mihomo/mscript/state.yaml` (deployment parameters and client configuration of each node)
-- **Configuration backups**: `/root/.config/mihomo/mscript/backups/`
-- **Exported client configurations**: `/root/.config/mihomo/mscript/exports/` (the files served by subscription links come from here)
+- **Configuration backups**: `/root/.config/mihomo/mscript/backups/` (backups of client profiles are in its `clients/` directory)
+- **Client profiles**: `/root/.config/mihomo/mscript/exports/` (one YAML file per profile; these are the files served by subscription links). Additional information such as auto sync is in `mscript/clients.yaml`
 - **Subscription configuration**: `/root/.config/mihomo/mscript/subscription.yaml` (access path, age key, permission 600)
 - **Subscription server**: `/etc/systemd/system/mscript-sub.service` (`systemctl status mscript-sub`, `journalctl -u mscript-sub -f`)
 - **Cache of rule sets and proxy collections**: `/root/.config/mihomo/rules/`, `/root/.config/mihomo/proxy_providers/` (downloaded by Mihomo)
@@ -460,9 +544,9 @@ The Docker deployment uses the `metacubex/mihomo:latest` image, runs in host net
 - **Compose file** (Docker deployment): `/root/.config/mihomo/docker-compose.yml`
 - **Python environment**: `mscript-env/` (virtual environment) and `.uv/` (uv and Python 3.12) in the script directory
 
-### Firewall Settings
+### Firewall Commands
 
-The "Overview" page of node details lists the ports and protocols (TCP/UDP) that need to be opened, along with the corresponding commands.
+In the server workspace, press `4` to open ports directly, see [Firewall](#-firewall). To do it by hand:
 
 ```bash
 # Ubuntu/Debian
@@ -566,9 +650,9 @@ A:
 
 </details> <details> <summary><b>Q: How do I change the port?</b></summary>
 
-A: Redeploy the node in the program: keep the node name unchanged, enter the new port, and after deployment the original node will be replaced. Then update the firewall rules, and copy the new client configuration from the node details.
+A: Select the node on the overview, press `Enter` for its details and `e` to edit it, change the port, then save and apply. Passwords and keys stay the same. If a firewall is on, the new port is opened along the way, and you can close the old one on the firewall page. Devices with a subscription link update by themselves; import the node again on the others.
 
-You can also manually edit the `port` field of the corresponding listener in `/root/.config/mihomo/config.yaml`, then restart the service from service management. This method does not update the client configuration saved in node details.
+You can also manually edit the `port` field of the corresponding listener in `/root/.config/mihomo/config.yaml`, then press `7` and restart the service. This method does not update the node details and client profiles.
 
 </details> <details> <summary><b>Q: The copy key does not respond?</b></summary>
 
@@ -578,9 +662,19 @@ A: Copying uses the terminal's OSC 52 feature, which requires terminal support (
 
 A: Please use an SSH terminal that supports UTF-8, and confirm that the server's locale is UTF-8 (e.g. `export LANG=C.UTF-8`). VNC consoles on VPS web pages usually cannot display correctly.
 
+</details> <details> <summary><b>Q: What if a device cannot connect to a node?</b></summary>
+
+A: Press `f` on the overview to run a checkup, then go through this list:
+
+1. Is the port listening? If not, the checkup tells you why
+2. Does the firewall let the port through? (press `4` in the server workspace)
+3. Does your cloud provider's security group allow the same port? Mind the difference between TCP and UDP
+4. Is the profile on the device outdated? The profile list shows which device does not have the latest version yet
+5. Is the client's Mihomo core too old to know this protocol?
+
 </details> <details> <summary><b>Q: What if the service fails to start?</b></summary>
 
-A: View the live logs in service management, or run:
+A: Press `f` to run a checkup or `6` to view the logs, or run:
 
 ```bash
 journalctl -u mihomo -n 50
@@ -601,7 +695,7 @@ A: New protocols and features require a newer Mihomo core. Please upgrade the cl
 
 </details> <details> <summary><b>Q: The client cannot connect after enabling TCP Brutal?</b></summary>
 
-A: TCP Brutal requires the [tcp-brutal](https://github.com/apernet/tcp-brutal) kernel module on the server. You can install the kernel module first, or redeploy the node with TCP Brutal turned off (keeping multiplexing is fine).
+A: TCP Brutal requires the [tcp-brutal](https://github.com/apernet/tcp-brutal) kernel module on the server. You can install the kernel module first, or press `e` in the node details and turn TCP Brutal off (keeping multiplexing is fine).
 
 </details> <details> <summary><b>Q: Downloading the script reports Cannot write to 'main.zip'?</b></summary>
 
@@ -611,7 +705,7 @@ A: The directory the current terminal is in has been deleted (for example, MScri
 
 A:
 
-1. Use the program's uninstall feature (recommended: press `u` on the service management page and type `yes` to confirm). You can choose to also delete the Docker image and stop acme.sh from renewing certificates requested by MScript; other certificates in acme.sh are not touched
+1. Use the program's uninstall feature (recommended: in the server workspace press `7` for the service page, then `u`, and type `yes` to confirm). You can choose to also delete the Docker image and stop acme.sh from renewing certificates requested by MScript; other certificates in acme.sh are not touched. Uninstalling does not change the firewall; you can close the opened ports on the firewall page beforehand
 2. Or run the following manually:
 
 Systemd deployment:
@@ -644,12 +738,27 @@ cd ~ && rm -rf MScript-main main.zip
 
 1. **Update regularly** - Keep the system, the script and the Mihomo core at their latest versions
 2. **Strong passwords** - Use complex passwords/UUIDs (the program generates them randomly when left blank)
-3. **Firewall** - Open only the necessary ports
+3. **Firewall** - Open only the necessary ports; the firewall page lists those that are open but not used. Never open Mihomo's management port to the internet
 4. **Monitor logs** - Check for abnormal access regularly
 5. **Back up configuration** - Back up the `/root/.config/mihomo` directory regularly (`mscript/state.yaml` inside contains passwords and keys)
-6. **Subscription links** - Prefer a domain certificate or IP certificate; do not share subscription links publicly, and if leaked, change the access path in subscription management
+6. **Subscription links** - Prefer a domain certificate or IP certificate, and use unencrypted HTTP only in a LAN you trust. Do not share subscription links publicly, and if leaked, change the access path in subscription management
 
 ## 📝 Changelog
+
+### v3.3.0 (2026-12-24)
+
+- New client profile management: press `0` to switch to the client workspace and create, import, edit and back up complete profiles for phones, computers and routers. They follow changes to the server's nodes and keep what you changed yourself
+- Subscription links moved to the client workspace: a profile can have several links, and you see which devices updated and whether they have the latest version. New unencrypted HTTP mode, only for a trusted LAN, with a clear warning when you choose it
+- New firewall management for ufw, firewalld, nftables and iptables: view, open and close ports. Mihomo's management port cannot be opened, and the port SSH is using cannot be closed. Deploying a node or setting up subscriptions can open the port along the way
+- Forms for every setting: 28 line types, 20 inbound types, and all options of DNS, TUN, sniffing, proxy groups and providers. New pages for inbounds, local proxy and sign-in, port forwarding, hosts, controller, time sync, certificates, Geo data and cache. Rarely used settings are behind "Show all settings". Wrong or missing values that mihomo would refuse are pointed out before saving
+- Deployed nodes can be edited (`e` in the node details): change the port, password or encryption, add users for other people, open more ports. Changes are checked with `mihomo -t` before they are written, and client profiles with automatic sync follow
+- All pages redesigned: navigation on the left with number keys, an overview that draws where the traffic goes, a routing map you can edit directly, and logs in everyday language
+- New checkup (`f`), I want to… (`Space`) and explanations in place (`?`)
+- Deployment: protocols are recommended for your situation, every field is explained, and ports and domains are checked while you fill in the form. After starting, the port is confirmed to be listening; on failure you see the cause and can retry with another port or undo
+- Before applying changes or restoring a backup, what will change is listed in everyday language
+- Fixed saving forms: only the items you changed are written, and all other settings, comments and hand-written content stay as they are. Before, saving could drop settings even without any change (such as the controller secret, health check options and sniffing protocols)
+- Line types, rules and notations that were wrongly reported as errors are now accepted (such as MASQUE, OpenVPN, Tailscale, `REMATCH-NAME`)
+- Support for 256-color terminals (SSH does not pass on the true color setting by default), detected at startup
 
 ### v3.2.1 (2026-12-19)
 
@@ -657,7 +766,7 @@ cd ~ && rm -rf MScript-main main.zip
 
 ### v3.2.0 (2026-12-19)
 
-- New look: dark, day and high-contrast themes with square, flat panels; protocols and outbounds use fixed colours and letter codes; the top bar shows where you are, the service status and unapplied draft changes, and the hint bar at the bottom suggests the next step
+- New look: dark, day and high-contrast themes with square, flat panels; protocols and outbounds use fixed colors and letter codes; the top bar shows where you are, the service status and unapplied draft changes, and the hint bar at the bottom suggests the next step
 - Motion: screen transitions, data transitions, a breathing status light, a deployment success effect and a startup animation (with startup checks); choose full / reduced / off in `F3` interface settings, or set the `TEXTUAL_ANIMATIONS` environment variable
 - Visualization: braille traffic chart, per-node listening status and live rates on the home page; new live connections page (`k` on the home page); rule share bar in the routing overview; four-step pipeline and diff summary when applying changes; log activity and top destinations; live selection and latency of proxy groups; backup timeline
 - Easier to use: press `h` while deploying to get a protocol recommendation from 3 questions; forms show how many required fields are done; quitting with unapplied draft changes asks first; dangerous actions focus "Cancel" by default
@@ -786,6 +895,8 @@ This tool is for learning and exchange only. Please comply with local laws and r
 
 The code is largely AI-generated, and so is the documentation. My coding ability is limited, so bug reports may be processed slowly; please bear with me. I can guarantee that every module was actually tested by the time the code was completed (on Ubuntu 22.04.5 LTS). My main goal is to offer a rough starting point, and I hope experts will help improve this script.
 
+The firewall operations of v3.3.0 were tested with the real ufw, iptables and nftables commands in an isolated environment (opening, closing, refusing the management port), and HTTP subscriptions were tested over real connections. Nodes of all 13 protocols (also after editing) and the forms were tested with the real mihomo v1.19.35 in a local network. firewalld was only tested with simulated data, and the new interface and client profiles have not been fully tested on a real server; feedback is welcome.
+
 The protocols and features added in v2.1.0 were tested end-to-end with Mihomo v1.19.35 (server configuration loading and client connectivity). The Docker deployment and the trusted acme.sh certificate flow have not been fully tested on a real server; feedback is welcome.
 
 The subscription server of v3.1.0 was tested locally with real HTTPS connections (download, 404, changes taking effect automatically, decryption of age-encrypted content). age encryption was verified against the official age test vectors. Actual issuance of IP and domain certificates, and support for age-encrypted subscriptions in each client, have not been tested in practice; feedback is welcome.
@@ -799,7 +910,7 @@ The install script and terminal interface of v3.0.0 were run and verified on Ubu
 3. ~~Server-side routing: outbound proxies, proxy groups, rule sets (Geo / SukkaW presets, custom, hand-written) and rule editing, with rules generated automatically by choosing which proxy group to route to~~ (completed in v3.0.0)
 4. ~~Configuration of DNS, general settings and other modules; generating a complete client configuration~~ (completed in v3.0.0)
 5. ~~Subscription links: HTTPS subscriptions, QR codes, age encryption~~ (completed in v3.1.0)
-6. Client Profile: manage the client's own configuration files within MScript
+6. ~~Client Profile: manage the client's own configuration files within MScript~~ (completed in v3.3.0)
 
 ## 📧 Contact
 

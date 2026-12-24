@@ -15,6 +15,8 @@ class Trojan(Protocol):
     description = tr('Trojan 协议 - TLS/Reality/TLS 伪装, 可选 WS/gRPC 传输')
     listener_name = 'trojan-in-1'
     listener_type = 'trojan'
+    form_options = {'password': 'password'}
+    secret_option = 'password'
     security_modes = ('tls', 'reality', 'camouflage')
     # Trojan listener 支持 WebSocket / gRPC; Reality 不支持 WebSocket, TLS 伪装只能走 TCP
     transports = {

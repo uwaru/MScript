@@ -24,6 +24,9 @@ class Mieru(Protocol):
     description = tr('Mieru 协议 - 简单轻量的代理协议')
     listener_name = 'mieru-in-1'
     listener_type = 'mieru'
+    form_options = {'mieru_transport': 'transport', 'username': 'username', 'password': 'password', 'traffic_pattern': 'traffic_pattern',
+                    'user_hint_mandatory': 'user_hint_mandatory', 'multiplexing': 'multiplexing'}
+    user_option, secret_option = 'username', 'password'
 
     def make_options(self, transport, port, username=None, password=None, traffic_pattern=None,
                      user_hint_mandatory=False, multiplexing=DEFAULT_MULTIPLEXING, name=None):

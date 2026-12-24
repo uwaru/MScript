@@ -1,4 +1,4 @@
-"""卡片网格、步骤条、步骤清单"""
+"""卡片网格、步骤条"""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from textual.containers import Container
 from textual.message import Message
 from textual.widgets import Static
 
-from .visual import SPINNER, ink, lines
+from .visual import ink
 
 
 class Card(Static, can_focus=True):
@@ -17,7 +17,6 @@ class Card(Static, can_focus=True):
 
     Args:
         key: 卡片的值
-        search_text: 筛选时匹配的文本
     """
 
     BINDINGS = [Binding('enter', 'choose', tr('选择'), show=False)]
@@ -31,10 +30,9 @@ class Card(Static, can_focus=True):
         def control(self):
             return self.card
 
-    def __init__(self, key, content, search_text='', **kwargs):
+    def __init__(self, key, content, **kwargs):
         super().__init__(content, **kwargs)
         self.key = key
-        self.search_text = search_text.lower()
 
     def action_choose(self):
         self.post_message(self.Selected(self))
@@ -114,24 +112,6 @@ class CardGrid(Container):
         elif dy > 0 and target >= len(cards):
             self.screen.focus_next()
 
-    def filter_keys(self, keys):
-        """只显示 key 在 keys 中的卡片(keys 为 None 时全部显示), 返回显示的数量"""
-        count = 0
-        for card in self.query(Card):
-            card.display = keys is None or card.key in keys
-            card.set_class(keys is not None and card.display, '-recommended')
-            count += card.display
-        return count
-
-    def filter(self, query):
-        """只显示 search_text 包含所有关键字的卡片, 返回显示的数量"""
-        words = query.lower().split()
-        count = 0
-        for card in self.query(Card):
-            card.display = all(word in card.search_text for word in words)
-            count += card.display
-        return count
-
 
 class Stepper(Static):
     """步骤条: ✓ 选择协议 ━━ ● 填写配置 ━━ ○ 确认 ━━ ○ 完成"""
@@ -157,54 +137,9 @@ class Stepper(Static):
                 parts += [("✓", "bold $ok"), (f" {step}", "$ok")]
             elif index == self.current:
                 if failed:
-                    parts += [(" ✗ ", "bold $chip-text on $bad"), (f" {step}", "bold $bad")]
+                    parts += [(" ✗ ", "bold $on-bad on $bad"), (f" {step}", "bold $bad")]
                 else:
                     parts += [(f" {index + 1} ", "bold $on-signal on $signal"), (f" {step}", "bold $heading")]
             else:
                 parts += [(f"{index + 1}", "$faint"), (f" {step}", "$faint")]
         return ink(*parts)
-
-
-class StepList(Static):
-    """部署过程中的步骤清单: 已完成 ✓, 进行中显示转圈动画, 失败 ✗"""
-
-    def __init__(self, **kwargs):
-        super().__init__(**kwargs)
-        self.items = []          # [(说明, 状态)], 状态: 'done' / 'running' / 'failed' / 'warn'
-        self.frame = 0
-
-    def on_mount(self):
-        self.timer = self.set_interval(0.1, self.tick)
-        self.refresh_items()
-
-    def tick(self):
-        if not self.items or any(state == 'running' for _, state in self.items):
-            self.frame = (self.frame + 1) % len(SPINNER)
-            self.refresh_items()
-
-    def start(self, message):
-        self.items = [(text, 'done' if state == 'running' else state) for text, state in self.items]
-        self.items.append((message, 'running'))
-        self.refresh_items()
-
-    def finish(self, ok):
-        state = 'done' if ok else 'failed'
-        self.items = [(text, state if current == 'running' else current) for text, current in self.items]
-        self.refresh_items()
-
-    def refresh_items(self):
-        rows = []
-        count = len(self.items)
-        for index, (message, state) in enumerate(self.items):
-            last = index == count - 1
-            if state == 'done':
-                rows.append(ink((" ✓ ", "bold $ok"), (message, "$foreground")))
-            elif state == 'failed':
-                rows.append(ink((" ✗ ", "bold $chip-text on $bad"), (f" {message}", "bold $bad")))
-            else:
-                rows.append(ink((f" {SPINNER[self.frame]} ", "bold $on-signal on $signal"), (f" {message}", "bold $heading")))
-            if not last:
-                rows.append(ink((" │", "$ok" if state == 'done' else "$rule")))
-        if not self.items:
-            rows.append(ink((f" {SPINNER[self.frame]} ", "$faint"), (tr('准备中…'), "$faint")))
-        self.update(lines(*rows))

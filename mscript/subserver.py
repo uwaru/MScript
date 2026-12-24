@@ -2,6 +2,7 @@
 
 只用 Python 标准库(http.server + ssl)。订阅配置和证书文件变化后自动重新加载
 (证书续期、修改订阅不需要重启); 端口变化需要重启服务。
+设置为不加密时使用 HTTP, 并且只在订阅地址所在的局域网网卡上监听。
 日志不记录完整的访问路径。
 """
 
@@ -35,7 +36,7 @@ def _mtime(path):
 
 
 class SubscriptionServer(ThreadingHTTPServer):
-    """HTTPS 订阅服务器: 每个连接在处理线程里完成 TLS 握手"""
+    """订阅服务器: 使用 HTTPS 时, 每个连接在处理线程里完成 TLS 握手"""
 
     daemon_threads = True
     allow_reuse_address = True
@@ -53,10 +54,26 @@ class SubscriptionServer(ThreadingHTTPServer):
         if self.config.server is None:
             raise ConfigError(tr('订阅配置中没有 server 部分'))
         port = port or self.config.server.port
+        bind = bind or self.lan_address()
+        if bind and subscription.is_ipv6(bind):
+            self.address_family = socket.AF_INET6
         if bind is None and socket.has_ipv6:
             self.address_family = socket.AF_INET6
             bind = '::'
         super().__init__((bind or '0.0.0.0', port), SubscriptionHandler)
+
+    def lan_address(self):
+        """不加密时监听的局域网地址; 地址不属于本机(如经过路由器转发)或使用 HTTPS 时返回 None, 监听所有地址"""
+        server = self.config.server
+        if server.encrypted or not subscription.is_ip(server.host) or not subscription.is_lan(server.host):
+            return None
+        family = socket.AF_INET6 if subscription.is_ipv6(server.host) else socket.AF_INET
+        try:
+            with socket.socket(family, socket.SOCK_STREAM) as probe:
+                probe.bind((server.host, 0))
+        except OSError:
+            return None
+        return server.host
 
     def server_bind(self):
         if self.address_family == socket.AF_INET6:
@@ -87,6 +104,9 @@ class SubscriptionServer(ThreadingHTTPServer):
             server = self.config.server
             if server is None:
                 return
+            if not server.encrypted:
+                self.context = self.cert_mtimes = None
+                return
             mtimes = (_mtime(server.cert), _mtime(server.key))
             if force or mtimes != self.cert_mtimes or self.context is None:
                 try:
@@ -107,6 +127,12 @@ class SubscriptionServer(ThreadingHTTPServer):
     def get_request(self):
         sock, address = super().get_request()
         self.reload()
+        if self.config.server is not None and not self.config.server.encrypted:
+            return sock, address
+        if self.context is None:
+            # 设置为 HTTPS 但证书读不出来: 拒绝连接, 不改用不加密的方式
+            sock.close()
+            raise OSError("no certificate")
         return self.context.wrap_socket(sock, server_side=True, do_handshake_on_connect=False), address
 
     def handle_error(self, request, client_address):
@@ -126,7 +152,8 @@ class SubscriptionHandler(BaseHTTPRequestHandler):
 
     def setup(self):
         super().setup()
-        self.connection.do_handshake()
+        if isinstance(self.connection, ssl.SSLSocket):
+            self.connection.do_handshake()
 
     def do_GET(self):
         self.reply(send_body=True)
