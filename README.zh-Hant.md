@@ -103,10 +103,10 @@ MScript(M-TUI)是一個基於 [Mihomo](https://github.com/MetaCubeX/mihomo) 的�
 
 ### 一鍵安裝
 
-1. 回到使用者目錄，下載儲存庫並進入工作目錄(如果提示找不到 unzip，請先用 `apt install unzip` 等命令安裝)
+1. 回到使用者目錄，下載最新版本並進入工作目錄(如果提示找不到 unzip，請先用 `apt install unzip` 等命令安裝)
 
 ```bash
-cd ~ && wget https://github.com/uwaru/MScript/archive/refs/heads/main.zip && unzip main.zip && cd MScript-main
+cd ~ && wget https://github.com/uwaru/MScript/releases/latest/download/MScript-main.zip && unzip MScript-main.zip && cd MScript-main
 ```
 
 2. 安裝依賴：安裝系統依賴(curl、openssl、socat、cron 等)，並在腳本目錄下建立 Python 3.12 虛擬環境 `mscript-env`
@@ -128,14 +128,14 @@ bash run.sh
 刪除舊的腳本目錄後重新下載即可。已部署的協定、設定、憑證、節點紀錄和設定備份都保存在 `/root/.config/mihomo`，不會受影響。
 
 ```bash
-cd ~ && rm -rf MScript-main main.zip
+cd ~ && rm -rf MScript-main MScript-main.zip main.zip
 ```
 
 ```bash
-wget https://github.com/uwaru/MScript/archive/refs/heads/main.zip && unzip main.zip && cd MScript-main && bash install_dependencies.sh
+wget https://github.com/uwaru/MScript/releases/latest/download/MScript-main.zip && unzip MScript-main.zip && cd MScript-main && bash install_dependencies.sh
 ```
 
-> 如果下載時提示 `main.zip: No such file or directory` / `Cannot write to 'main.zip'`，說明目前終端所在的目錄已經被刪除，先執行 `cd ~` 再重新下載。
+> 如果下載時提示 `MScript-main.zip: No such file or directory` / `Cannot write to 'MScript-main.zip'`，說明目前終端所在的目錄已經被刪除，先執行 `cd ~` 再重新下載。
 
 ### 升級 Mihomo 核心
 
@@ -697,7 +697,7 @@ A: 新協定和新功能需要較新版本的 Mihomo 核心，請升級用戶端
 
 A: TCP Brutal 需要伺服器安裝 [tcp-brutal](https://github.com/apernet/tcp-brutal) 核心模組。可以先安裝核心模組，或在節點詳情中按 `e`，關閉 TCP Brutal(保留多路復用即可)。
 
-</details> <details> <summary><b>Q: 下載腳本時提示 Cannot write to 'main.zip'?</b></summary>
+</details> <details> <summary><b>Q: 下載腳本時提示 Cannot write to 'MScript-main.zip'?</b></summary>
 
 A: 目前終端所在的目錄已經被刪除(例如在其它終端刪除了 MScript-main)。先執行 `cd ~` 回到使用者目錄，再重新下載。
 
@@ -729,7 +729,7 @@ rm -rf /root/.config/mihomo
 3. 如需完全刪除腳本檔案(包括其中的 Python 環境)，請在使用者目錄下執行如下命令
 
 ```bash
-cd ~ && rm -rf MScript-main main.zip
+cd ~ && rm -rf MScript-main MScript-main.zip main.zip
 ```
 
 </details>

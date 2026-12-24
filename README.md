@@ -103,10 +103,10 @@ MScript(M-TUI)是一个基于 [Mihomo](https://github.com/MetaCubeX/mihomo) 的�
 
 ### 一键安装
 
-1. 回到用户目录，下载仓库并进入工作目录(如果提示找不到 unzip，请先用 `apt install unzip` 等命令安装)
+1. 回到用户目录，下载最新版本并进入工作目录(如果提示找不到 unzip，请先用 `apt install unzip` 等命令安装)
 
 ```bash
-cd ~ && wget https://github.com/uwaru/MScript/archive/refs/heads/main.zip && unzip main.zip && cd MScript-main
+cd ~ && wget https://github.com/uwaru/MScript/releases/latest/download/MScript-main.zip && unzip MScript-main.zip && cd MScript-main
 ```
 
 2. 安装依赖：安装系统依赖(curl、openssl、socat、cron 等)，并在脚本目录下创建 Python 3.12 虚拟环境 `mscript-env`
@@ -128,14 +128,14 @@ bash run.sh
 删除旧的脚本目录后重新下载即可。已部署的协议、配置、证书、节点记录和配置备份都保存在 `/root/.config/mihomo`，不会受影响。
 
 ```bash
-cd ~ && rm -rf MScript-main main.zip
+cd ~ && rm -rf MScript-main MScript-main.zip main.zip
 ```
 
 ```bash
-wget https://github.com/uwaru/MScript/archive/refs/heads/main.zip && unzip main.zip && cd MScript-main && bash install_dependencies.sh
+wget https://github.com/uwaru/MScript/releases/latest/download/MScript-main.zip && unzip MScript-main.zip && cd MScript-main && bash install_dependencies.sh
 ```
 
-> 如果下载时提示 `main.zip: No such file or directory` / `Cannot write to 'main.zip'`，说明当前终端所在的目录已经被删除，先执行 `cd ~` 再重新下载。
+> 如果下载时提示 `MScript-main.zip: No such file or directory` / `Cannot write to 'MScript-main.zip'`，说明当前终端所在的目录已经被删除，先执行 `cd ~` 再重新下载。
 
 ### 升级 Mihomo 内核
 
@@ -697,7 +697,7 @@ A: 新协议和新功能需要较新版本的 Mihomo 内核，请升级客户端
 
 A: TCP Brutal 需要服务器安装 [tcp-brutal](https://github.com/apernet/tcp-brutal) 内核模块。可以先安装内核模块，或在节点详情中按 `e`，关闭 TCP Brutal(保留多路复用即可)。
 
-</details> <details> <summary><b>Q: 下载脚本时提示 Cannot write to 'main.zip'?</b></summary>
+</details> <details> <summary><b>Q: 下载脚本时提示 Cannot write to 'MScript-main.zip'?</b></summary>
 
 A: 当前终端所在的目录已经被删除(例如在其它终端删除了 MScript-main)。先执行 `cd ~` 回到用户目录，再重新下载。
 
@@ -729,7 +729,7 @@ rm -rf /root/.config/mihomo
 3. 如需完全删除脚本文件(包括其中的 Python 环境)，请在用户目录下运行如下命令
 
 ```bash
-cd ~ && rm -rf MScript-main main.zip
+cd ~ && rm -rf MScript-main MScript-main.zip main.zip
 ```
 
 </details>

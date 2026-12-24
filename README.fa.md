@@ -103,10 +103,10 @@ MScript (M-TUI) یک پنل استقرار و مدیریت چندپروتکلی 
 
 ### نصب یک‌کلیکی
 
-1. به پوشه کاربر بازگردید، مخزن را دانلود کنید و وارد پوشه کار شوید (اگر unzip یافت نشد، ابتدا با دستوری مانند `apt install unzip` آن را نصب کنید)
+1. به پوشه کاربر بازگردید، آخرین نسخه را دانلود کنید و وارد پوشه کار شوید (اگر unzip یافت نشد، ابتدا با دستوری مانند `apt install unzip` آن را نصب کنید)
 
 ```bash
-cd ~ && wget https://github.com/uwaru/MScript/archive/refs/heads/main.zip && unzip main.zip && cd MScript-main
+cd ~ && wget https://github.com/uwaru/MScript/releases/latest/download/MScript-main.zip && unzip MScript-main.zip && cd MScript-main
 ```
 
 2. نصب وابستگی‌ها: وابستگی‌های سیستم (curl، openssl، socat، cron و غیره) نصب می‌شوند و در پوشه اسکریپت یک محیط مجازی Python 3.12 با نام `mscript-env` ساخته می‌شود
@@ -128,14 +128,14 @@ bash run.sh
 پوشه قدیمی اسکریپت را حذف کنید و دوباره دانلود کنید. استقرارهای پروتکل، پیکربندی، گواهی‌ها، رکوردهای گره و نسخه‌های پشتیبان پیکربندی در `/root/.config/mihomo` ذخیره شده‌اند و تحت تأثیر قرار نمی‌گیرند.
 
 ```bash
-cd ~ && rm -rf MScript-main main.zip
+cd ~ && rm -rf MScript-main MScript-main.zip main.zip
 ```
 
 ```bash
-wget https://github.com/uwaru/MScript/archive/refs/heads/main.zip && unzip main.zip && cd MScript-main && bash install_dependencies.sh
+wget https://github.com/uwaru/MScript/releases/latest/download/MScript-main.zip && unzip MScript-main.zip && cd MScript-main && bash install_dependencies.sh
 ```
 
-> اگر هنگام دانلود پیام `main.zip: No such file or directory` یا `Cannot write to 'main.zip'` دیدید، یعنی پوشه‌ای که ترمینال در آن قرار دارد حذف شده است. ابتدا `cd ~` را اجرا کنید و سپس دوباره دانلود کنید.
+> اگر هنگام دانلود پیام `MScript-main.zip: No such file or directory` یا `Cannot write to 'MScript-main.zip'` دیدید، یعنی پوشه‌ای که ترمینال در آن قرار دارد حذف شده است. ابتدا `cd ~` را اجرا کنید و سپس دوباره دانلود کنید.
 
 ### ارتقای هسته Mihomo
 
@@ -697,7 +697,7 @@ journalctl -u mihomo -n 50
 
 پاسخ: TCP Brutal نیاز دارد که ماژول کرنل [tcp-brutal](https://github.com/apernet/tcp-brutal) روی سرور نصب باشد. می‌توانید ابتدا ماژول کرنل را نصب کنید، یا در جزئیات گره `e` را بزنید و TCP Brutal را خاموش کنید (مالتی‌پلکس را نگه دارید).
 
-</details> <details> <summary><b>پرسش: هنگام دانلود اسکریپت پیام Cannot write to 'main.zip' می‌آید؟</b></summary>
+</details> <details> <summary><b>پرسش: هنگام دانلود اسکریپت پیام Cannot write to 'MScript-main.zip' می‌آید؟</b></summary>
 
 پاسخ: پوشه‌ای که ترمینال در آن قرار دارد حذف شده است (مثلاً در ترمینال دیگری MScript-main حذف شده باشد). ابتدا `cd ~` را اجرا کنید تا به پوشه کاربر برگردید و سپس دوباره دانلود کنید.
 
@@ -729,7 +729,7 @@ rm -rf /root/.config/mihomo
 3. اگر می‌خواهید فایل‌های اسکریپت (شامل محیط Python) کاملاً حذف شوند، دستور زیر را در پوشه کاربر اجرا کنید
 
 ```bash
-cd ~ && rm -rf MScript-main main.zip
+cd ~ && rm -rf MScript-main MScript-main.zip main.zip
 ```
 
 </details>

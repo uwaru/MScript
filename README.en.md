@@ -103,10 +103,10 @@ The server requires Mihomo v1.19.35 or newer (a fresh install automatically inst
 
 ### One-click Installation
 
-1. Return to the user's home directory, download the repository and enter the working directory (if it reports that unzip cannot be found, first install it with a command such as `apt install unzip`)
+1. Return to the user's home directory, download the latest release and enter the working directory (if it reports that unzip cannot be found, first install it with a command such as `apt install unzip`)
 
 ```bash
-cd ~ && wget https://github.com/uwaru/MScript/archive/refs/heads/main.zip && unzip main.zip && cd MScript-main
+cd ~ && wget https://github.com/uwaru/MScript/releases/latest/download/MScript-main.zip && unzip MScript-main.zip && cd MScript-main
 ```
 
 2. Install dependencies: install system dependencies (curl, openssl, socat, cron, etc.) and create the Python 3.12 virtual environment `mscript-env` in the script directory
@@ -128,14 +128,14 @@ On first launch MScript asks you to choose the interface language (English, Ру
 Delete the old script directory and download it again. Deployed protocols, configuration, certificates, node records and configuration backups are stored in `/root/.config/mihomo` and are not affected.
 
 ```bash
-cd ~ && rm -rf MScript-main main.zip
+cd ~ && rm -rf MScript-main MScript-main.zip main.zip
 ```
 
 ```bash
-wget https://github.com/uwaru/MScript/archive/refs/heads/main.zip && unzip main.zip && cd MScript-main && bash install_dependencies.sh
+wget https://github.com/uwaru/MScript/releases/latest/download/MScript-main.zip && unzip MScript-main.zip && cd MScript-main && bash install_dependencies.sh
 ```
 
-> If downloading reports `main.zip: No such file or directory` / `Cannot write to 'main.zip'`, the directory the current terminal is in has been deleted. Run `cd ~` first, then download again.
+> If downloading reports `MScript-main.zip: No such file or directory` / `Cannot write to 'MScript-main.zip'`, the directory the current terminal is in has been deleted. Run `cd ~` first, then download again.
 
 ### Upgrading the Mihomo core
 
@@ -697,7 +697,7 @@ A: New protocols and features require a newer Mihomo core. Please upgrade the cl
 
 A: TCP Brutal requires the [tcp-brutal](https://github.com/apernet/tcp-brutal) kernel module on the server. You can install the kernel module first, or press `e` in the node details and turn TCP Brutal off (keeping multiplexing is fine).
 
-</details> <details> <summary><b>Q: Downloading the script reports Cannot write to 'main.zip'?</b></summary>
+</details> <details> <summary><b>Q: Downloading the script reports Cannot write to 'MScript-main.zip'?</b></summary>
 
 A: The directory the current terminal is in has been deleted (for example, MScript-main was deleted from another terminal). First run `cd ~` to return to the user's home directory, then download again.
 
@@ -729,7 +729,7 @@ rm -rf /root/.config/mihomo
 3. To completely delete the script files (including the Python environment), run the following command in the user's home directory
 
 ```bash
-cd ~ && rm -rf MScript-main main.zip
+cd ~ && rm -rf MScript-main MScript-main.zip main.zip
 ```
 
 </details>

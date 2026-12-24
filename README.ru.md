@@ -103,10 +103,10 @@ MScript (M-TUI) — панель для развёртывания и управ
 
 ### Установка в один шаг
 
-1. Вернитесь в домашний каталог, загрузите репозиторий и перейдите в рабочий каталог (если появляется сообщение, что unzip не найден, сначала установите его командой `apt install unzip` или аналогичной)
+1. Вернитесь в домашний каталог, загрузите последнюю версию и перейдите в рабочий каталог (если появляется сообщение, что unzip не найден, сначала установите его командой `apt install unzip` или аналогичной)
 
 ```bash
-cd ~ && wget https://github.com/uwaru/MScript/archive/refs/heads/main.zip && unzip main.zip && cd MScript-main
+cd ~ && wget https://github.com/uwaru/MScript/releases/latest/download/MScript-main.zip && unzip MScript-main.zip && cd MScript-main
 ```
 
 2. Установка зависимостей: установка системных зависимостей (curl, openssl, socat, cron и др.) и создание виртуального окружения Python 3.12 `mscript-env` в каталоге скрипта
@@ -128,14 +128,14 @@ bash run.sh
 Удалите старый каталог скрипта и загрузите его заново. Развёрнутые протоколы, конфигурация, сертификаты, записи об узлах и резервные копии конфигурации хранятся в `/root/.config/mihomo` и не затрагиваются.
 
 ```bash
-cd ~ && rm -rf MScript-main main.zip
+cd ~ && rm -rf MScript-main MScript-main.zip main.zip
 ```
 
 ```bash
-wget https://github.com/uwaru/MScript/archive/refs/heads/main.zip && unzip main.zip && cd MScript-main && bash install_dependencies.sh
+wget https://github.com/uwaru/MScript/releases/latest/download/MScript-main.zip && unzip MScript-main.zip && cd MScript-main && bash install_dependencies.sh
 ```
 
-> Если при загрузке появляется сообщение `main.zip: No such file or directory` / `Cannot write to 'main.zip'`, значит, каталог, в котором находится текущий терминал, уже удалён. Выполните `cd ~` и повторите загрузку.
+> Если при загрузке появляется сообщение `MScript-main.zip: No such file or directory` / `Cannot write to 'MScript-main.zip'`, значит, каталог, в котором находится текущий терминал, уже удалён. Выполните `cd ~` и повторите загрузку.
 
 ### Обновление ядра Mihomo
 
@@ -697,7 +697,7 @@ A: Новым протоколам и функциям нужна более н�
 
 A: Для TCP Brutal на сервере нужно установить модуль ядра [tcp-brutal](https://github.com/apernet/tcp-brutal). Можно сначала установить модуль ядра, либо нажать `e` в деталях узла и выключить TCP Brutal (мультиплексирование при этом можно оставить).
 
-</details> <details> <summary><b>Q: При загрузке скрипта появляется сообщение Cannot write to 'main.zip'?</b></summary>
+</details> <details> <summary><b>Q: При загрузке скрипта появляется сообщение Cannot write to 'MScript-main.zip'?</b></summary>
 
 A: Каталог, в котором находится текущий терминал, уже удалён (например, MScript-main был удалён в другом терминале). Сначала выполните `cd ~`, чтобы вернуться в домашний каталог, и повторите загрузку.
 
@@ -729,7 +729,7 @@ rm -rf /root/.config/mihomo
 3. Если нужно полностью удалить файлы скрипта (включая окружение Python), выполните в домашнем каталоге следующую команду
 
 ```bash
-cd ~ && rm -rf MScript-main main.zip
+cd ~ && rm -rf MScript-main MScript-main.zip main.zip
 ```
 
 </details>
